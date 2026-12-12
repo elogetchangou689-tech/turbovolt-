@@ -2695,7 +2695,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 61, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 62, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -2758,10 +2758,10 @@ let padPrev = [];
 let padFocus = null, padRep = 0, padDir = '';
 function padItems() {
   const out = [];
-  for (const root of [$('box'), $('home')]) if (root && root.offsetParent !== null) root.querySelectorAll('[data-act], input[type=range]').forEach(el => {
+  for (const root of [$('box'), $('home')]) if (root && getComputedStyle(root).display !== 'none' && root.getClientRects().length) root.querySelectorAll('[data-act], input[type=range]').forEach(el => {
     if (el.classList.contains('off')) return;
     const r = el.getBoundingClientRect(); if (r.width < 4 || r.height < 4 || r.bottom < -400 || r.top > innerHeight + 2000) return;
-    if (getComputedStyle(el).visibility === 'hidden') return;
+    if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') return;
     out.push(el);
   });
   return out;
