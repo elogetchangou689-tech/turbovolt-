@@ -669,6 +669,10 @@ if (!save.v14) {
   save.v14 = true; save.settings.drive = 'real';
   if (save.inbox) save.inbox.unshift({id: 'v14', title: 'Nouveau : TurboVolt version 14', txt: 'Vraie physique de voiture (poids, pneus, dérapages, boîte 6 rapports), murs solides sur les pistes réalistes, peinture vernie et roues qui tournent sur tes voitures 3D, ciel réaliste, caméra plus vivante et nouveaux sons (turbo, pétarades, vent, rivaux). Frein à main : touche X, RB ou bouton DRIFT.', gift: {coins: 2000}, claimed: false});
 }
+if (!save.v60) {
+  save.v60 = true;
+  if (save.inbox) save.inbox.unshift({id: 'v60', title: 'Nouveau : TurboVolt version 60', txt: 'Son du moteur plus réaliste : un grondement grave à bas régime, l’admission qui hurle à haut régime pied au plancher, un son plus étouffé quand tu lâches l’accélérateur, et un volume plus fort et plus régulier.', gift: {coins: 100}, claimed: false});
+}
 if (!save.v59) {
   save.v59 = true;
   if (save.inbox) save.inbox.unshift({id: 'v59', title: 'Nouveau : TurboVolt version 59', txt: 'Pendant les tests, l’énergie ne se vide plus : tu peux rejouer autant de courses que tu veux, sans attendre.', gift: {coins: 100}, claimed: false});
@@ -2687,7 +2691,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 59, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 60, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -2972,7 +2976,7 @@ function engineSound() {
   const max = CARS[save.car].max * 3.6, key = max >= 360 ? 'eng_high' : max >= 270 ? 'eng_mid' : 'eng_low';
   if (eng && eng.key === key) return eng;
   if (!sbuf[key]) return null;
-  if (eng) { try { eng.src.stop(); } catch (e) {} }
+  if (eng) { try { eng.src.stop(); if (eng.sub) eng.sub.stop(); if (eng.top) eng.top.stop(); } catch (e) {} }
   const src = actx.createBufferSource(); src.buffer = sbuf[key]; src.loop = true;
   const g = actx.createGain(); g.gain.value = 0; src.connect(g); g.connect(actx.destination); src.start();
   eng = {key, src, g}; return eng;
@@ -3063,16 +3067,29 @@ function shiftSound(dir) {
 function engineSound14(key) {
   if (eng && eng.key === key) return eng;
   if (!sbuf[key]) return null;
-  if (eng) { try { eng.src.stop(); } catch (e) {} }
+  if (eng) { try { eng.src.stop(); if (eng.sub) eng.sub.stop(); if (eng.top) eng.top.stop(); } catch (e) {} }
   const src = actx.createBufferSource(); src.buffer = sbuf[key]; src.loop = true;
   const g = actx.createGain(); g.gain.value = 0;
   const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 0.8;
   const g2 = actx.createGain(); g2.gain.value = 0;
   const peq = actx.createBiquadFilter(); peq.type = 'peaking'; peq.frequency.value = 180; peq.gain.value = 4; peq.Q.value = 0.9;
-  src.connect(peq); peq.connect(g); g.connect(actx.destination);
-  src.connect(lp); lp.connect(g2); g2.connect(actx.destination);
-  src.start();
-  eng = {key, src, g, g2, lp}; return eng;
+  // V60 : moteur plus réaliste en 3 couches + compresseur (plus de punch, volume régulier)
+  const comp = actx.createDynamicsCompressor(); comp.threshold.value = -20; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.18;
+  const mg = actx.createGain(); mg.gain.value = 1.35; comp.connect(mg); mg.connect(actx.destination);
+  src.connect(peq); peq.connect(g); g.connect(comp);
+  src.connect(lp); lp.connect(g2); g2.connect(comp);
+  // couche grave : le même moteur une octave plus bas → le « grondement » au ralenti et à bas régime
+  const sub = actx.createBufferSource(); sub.buffer = sbuf[key]; sub.loop = true;
+  const slp = actx.createBiquadFilter(); slp.type = 'lowpass'; slp.frequency.value = 260; slp.Q.value = 0.7;
+  const gs = actx.createGain(); gs.gain.value = 0; sub.connect(slp); slp.connect(gs); gs.connect(comp);
+  // couche aiguë : l'admission qui « hurle » à haut régime pied au plancher
+  const tk = key === 'eng_high' ? 'eng_mid' : 'eng_high';
+  let top = null, gt = null, tbp = null;
+  if (sbuf[tk]) { top = actx.createBufferSource(); top.buffer = sbuf[tk]; top.loop = true;
+    tbp = actx.createBiquadFilter(); tbp.type = 'bandpass'; tbp.frequency.value = 1400; tbp.Q.value = 0.7;
+    gt = actx.createGain(); gt.gain.value = 0; top.connect(tbp); tbp.connect(gt); gt.connect(comp); top.start(0, 0.37); }
+  src.start(); sub.start(0, 0.21);
+  eng = {key, src, g, g2, lp, sub, gs, top, gt, tbp}; return eng;
 }
 // moteur des rivaux (on entend la voiture la plus proche)
 function aiEngine() {
@@ -3105,8 +3122,12 @@ function updateAudio14(inp, dt) {
   const e = engineSound14(key);
   const base = racing ? (0.22 + 0.28 * rpmSm) * vEng : 0;
   if (e) {
-    e.src.playbackRate.setTargetAtTime(0.72 + rpmSm * 1.2 + (boosting ? 0.1 : 0), t, 0.025);
+    const pr = 0.62 + rpmSm * 1.05 + (boosting ? 0.08 : 0);       // V60 : plage de hauteur un peu plus resserrée (moins « jouet »)
+    e.src.playbackRate.setTargetAtTime(pr, t, 0.025);
     e.g.gain.setTargetAtTime(base * (0.25 + 0.95 * gasSm), t, 0.05);
+    if (e.sub) { e.sub.playbackRate.setTargetAtTime(pr * 0.5, t, 0.025); e.gs.gain.setTargetAtTime(base * (0.55 * (1 - rpmSm) + 0.15) * (0.6 + 0.4 * gasSm), t, 0.06); }
+    if (e.top) { e.top.playbackRate.setTargetAtTime(0.7 + rpmSm * 0.75, t, 0.03); e.tbp.frequency.setTargetAtTime(900 + 2200 * rpmSm, t, 0.05);
+      e.gt.gain.setTargetAtTime(base * 0.55 * Math.max(0, rpmSm - 0.45) / 0.55 * gasSm, t, 0.05); }
     e.g2.gain.setTargetAtTime(base * 0.75 * (1 - gasSm), t, 0.06);
     e.lp.frequency.setTargetAtTime(500 + 900 * rpmSm, t, 0.05);
     gain.gain.setTargetAtTime(0, t, 0.05);
