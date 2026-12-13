@@ -2827,7 +2827,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 84, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 85, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -3784,7 +3784,7 @@ function obBuildAsync(root, reach, done) {
   const stepIn = () => {
     obGround = myGround; obNearSet = myNear;
     const t0 = performance.now();
-    const budget = state === 'count' ? 12 : state === 'race' ? 4 : 1.5;   // V84 : au menu, presque rien par image (plus de saccades juste après l'ouverture)
+    const budget = state === 'count' ? 3 : state === 'race' ? 3 : 1.5;   // V85 : le compte à rebours reste fluide aussi   // V84 : au menu, presque rien par image (plus de saccades juste après l'ouverture)
     while (mi < list.length && performance.now() - t0 < budget) {   // V73 : tranches plus courtes : l'image reste fluide
       const o = list[mi], pos = o.geometry.attributes.position, idx = o.geometry.index, mw = o.matrixWorld, n = idx ? idx.count : pos.count;
       for (let k = 0; k < 30 && t + 2 < n; k++, t += 3) {   // V84 : petits paquets, on regarde l'heure plus souvent
@@ -6210,7 +6210,8 @@ function applyBling() {
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.13), new THREE.MeshBasicMaterial({map: tex}));
     // V81 : plaque collée contre l'arrière de la carrosserie (mesurée dans le repère de la voiture, sans l'ombre ni l'étiquette)
     let rz = -(len / 2) - 0.02, py = 0.42;
-    try {
+    const pk = save.car + ':' + CAR_SCALE; applyBling.cache = applyBling.cache || {};
+    if (applyBling.cache[pk]) { [rz, py] = applyBling.cache[pk]; } else try {   // V85 : mesure faite une seule fois par voiture (elle prenait du temps à chaque départ)
       g.updateMatrixWorld(true);
       const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), lb = new THREE.Box3(), tb = new THREE.Box3(), mm = new THREE.Matrix4();
       g.traverse(o => { if (!o.isMesh || !o.geometry || o.userData.bling || (player.model.blob && (o === player.model.blob || player.model.blob.children.includes(o)))) return;
@@ -6228,6 +6229,7 @@ function applyBling() {
         rz = best < 1e8 ? best : lb.min.z + 0.06;
       }
     } catch (e) {}
+    applyBling.cache[pk] = [rz, py];
     plate.position.set(0, py, rz - 0.005); plate.rotation.y = Math.PI; plate.userData.bling = true; g.add(plate);
   }
 }
@@ -6702,6 +6704,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v84 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v85 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
