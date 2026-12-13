@@ -676,6 +676,10 @@ if (!save.v14) {
   save.v14 = true; save.settings.drive = 'real';
   if (save.inbox) save.inbox.unshift({id: 'v14', title: 'Nouveau : TurboVolt version 14', txt: 'Vraie physique de voiture (poids, pneus, dérapages, boîte 6 rapports), murs solides sur les pistes réalistes, peinture vernie et roues qui tournent sur tes voitures 3D, ciel réaliste, caméra plus vivante et nouveaux sons (turbo, pétarades, vent, rivaux). Frein à main : touche X, RB ou bouton DRIFT.', gift: {coins: 2000}, claimed: false});
 }
+if (!save.v76) {
+  save.v76 = true;
+  if (save.inbox) save.inbox.unshift({id: 'v76', title: 'Nouveau : TurboVolt version 76', txt: 'Menus et manette beaucoup plus fluides. Rivaux plus variés : ils n’ont plus tous la même voiture. Deux modèles différents alternent, et chaque rival a sa propre couleur.', gift: {coins: 100}, claimed: false});
+}
 if (!save.v75) {
   save.v75 = true;
   if (save.inbox) save.inbox.unshift({id: 'v75', title: 'Nouveau : TurboVolt version 75', txt: 'Château Sakura se joue maintenant dans le sens des flèches peintes sur la piste. Et le jeu ne se fige plus en pleine course.', gift: {coins: 100}, claimed: false});
@@ -2647,7 +2651,20 @@ const AI_CARS = [[0, 1, 2, 0, 1, 2, 0], [1, 2, 0, 1, 2, 1, 0], [2, 3, 1, 2, 3, 1
 function rebuildAI(k) {
   const a = ais[k]; if (!a) return;
   if (a.model) scene.remove(a.model.group);
-  a.model = buildCar(a.car, a.color, look(a.drv), false, aiRootFor(k) || carModelFor(a.car, true));
+  // V76 : rivaux variés : on alterne les deux modèles 3D et chaque rival reçoit sa propre couleur de carrosserie
+  const own = aiRootFor(k) || (carRoots[a.car] ? carModelFor(a.car, true) : null);
+  const mixRoot = own || (k % 2 ? (builtinRoots.ts020 || builtinRoots.sintura) : (builtinRoots.sintura || builtinRoots.ts020)) || carModelFor(a.car, true);
+  a.model = buildCar(a.car, a.color, look(a.drv), false, mixRoot);
+  if (!aiRootFor(k)) try {
+    const tint = new THREE.Color(a.color), skip = /glass|window|vitre|light|lamp|phare|tire|tyre|pneu|wheel|rim|jante|brake|disc|carbon|black|noir|chrome|interior|seat|logo|decal|number|plate/i;
+    a.model.group.traverse(o => {
+      if (!o.isMesh || !o.material) return;
+      const one = m => { if (!m || !m.color || m.isMeshBasicMaterial || m.transparent || skip.test(m.name || '') || skip.test(o.name || '')) return m;
+        const hsl = {}; m.color.getHSL(hsl); if (hsl.l < 0.12) return m;                 // pièces sombres : on garde
+        const c = m.clone(); c.color.copy(m.color).lerp(tint, 0.75); return c; };
+      o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
+    });
+  } catch (e) {}
   // étiquette : nom, voiture, vitesse
   const cv = document.createElement('canvas'); cv.width = 512; cv.height = 112;
   const tex = new THREE.CanvasTexture(cv);
@@ -2761,7 +2778,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 75, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 76, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -3718,7 +3735,7 @@ function obBuildAsync(root, reach, done) {
   const stepIn = () => {
     obGround = myGround; obNearSet = myNear;
     const t0 = performance.now();
-    while (mi < list.length && performance.now() - t0 < 8) {   // V73 : tranches plus courtes : l'image reste fluide
+    while (mi < list.length && performance.now() - t0 < 6) {   // V73 : tranches plus courtes : l'image reste fluide
       const o = list[mi], pos = o.geometry.attributes.position, idx = o.geometry.index, mw = o.matrixWorld, n = idx ? idx.count : pos.count;
       for (let k = 0; k < 400 && t + 2 < n; k++, t += 3) {
         const i0 = idx ? idx.getX(t) : t, i1 = idx ? idx.getX(t + 1) : t + 1, i2 = idx ? idx.getX(t + 2) : t + 2;
@@ -3728,12 +3745,12 @@ function obBuildAsync(root, reach, done) {
       if (t + 2 >= n) { mi++; t = 0; }
     }
     const g = obGround; obGround = null; obNearSet = null;
-    if (mi < list.length) { setTimeout(step, 0); return; }
+    if (mi < list.length) { requestAnimationFrame(step); return; }   // V76 : une tranche par image (avant, les tranches s'enchaînaient et volaient presque tout le temps : menus à 11 images/s)
     obBuilding = false;
     done(cells, g && g.size ? g : null);
   };
   obGround = null; obNearSet = null;
-  setTimeout(step, 0);
+  requestAnimationFrame(step);
 }
 function obBuild(root, reach) {
   const cells = new Map();
@@ -6613,6 +6630,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v75 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v76 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
