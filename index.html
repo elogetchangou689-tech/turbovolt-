@@ -2749,7 +2749,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 69, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 70, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -3673,6 +3673,12 @@ function obNear(reach) {
 }
 // V68 : même calcul, mais découpé en petits morceaux (10 ms) pour ne plus figer l'image au départ d'une course
 var obBuilding = false;
+// V70 : compteur d'images par seconde (en bas à droite) pour trouver ce qui ralentit
+(function () { let n = 0, t0 = performance.now(), worst = 0, last = t0;
+  const tick = () => { const t = performance.now(); worst = Math.max(worst, t - last); last = t; n++;
+    if (t - t0 >= 1000) { const el = document.getElementById('fpsTag'); if (el) el.textContent = Math.round(n * 1000 / (t - t0)) + ' img/s · pire ' + Math.round(worst) + ' ms · ' + state; n = 0; t0 = t; worst = 0; }
+    requestAnimationFrame(tick); };
+  requestAnimationFrame(tick); })();
 // V69 : les murs calculés sont gardés dans le navigateur (IndexedDB) : chaque piste n'est préparée qu'une seule fois, pour toujours
 const OB_DB_VER = 'ob69';
 function obDb(cb) { try { const r = indexedDB.open('turbovolt-cache', 1); r.onupgradeneeded = () => r.result.createObjectStore('ob'); r.onsuccess = () => cb(r.result); r.onerror = () => cb(null); } catch (e) { cb(null); } }
@@ -6593,6 +6599,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:600 11px Arial;color:#ffffff88;z-index:50;pointer-events:none">TurboVolt v69</div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v70 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
