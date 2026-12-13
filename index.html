@@ -439,7 +439,9 @@ var RACES_PER_LEAGUE = 15;
 const REAL_ROT = ['japan', 'shanghai', 'korea'];
 // V72 : plus de sens inverse : les flèches peintes sur les pistes 3D montrent le sens normal de la course
 const REAL_VAR = [[], ['rain'], ['night'], ['night', 'rain']];
-const RPN = REAL_PLAN.map(lg => lg.map(p => p.filter(v => v !== 'rev')));
+const RPN = REAL_PLAN.map(lg => { const seen = new Set(); return lg.map(p => { let q = p.filter(v => v !== 'rev');
+  for (const add of ['night', 'rain']) { if (!seen.has(q.join('+'))) break; if (!q.includes(add)) q = [...q, add]; }
+  seen.add(q.join('+')); return q; }); });
 const realPlanCache = {};
 function realPlanOf(l, r) {
   if (!realPlanCache[l]) {                                        // une fois par ligue : pas deux fois la même course, jamais 2 fois de suite la même piste
@@ -452,11 +454,11 @@ function realPlanOf(l, r) {
       const prev = list[rr - 2], next = REAL_SLOTS.includes(rr + 1) ? RPN[l - 1][REAL_SLOTS.indexOf(rr + 1)] : null;
       let pick = l === 1 && rr === 1 ? ['korea'] : null;            // toute première course : de jour, sans pluie
       for (let tries = 0; tries < 60 && !pick; tries++, c++) {
-        const p = [REAL_ROT[c % 3], ...REAL_VAR[(c * 3 + rr) % 7]];
+        const p = [REAL_ROT[c % 3], ...REAL_VAR[(c * 3 + rr) % REAL_VAR.length]];
         if (used.has(key(p)) || (prev && prev[0] === p[0]) || (next && next[0] === p[0])) continue;
         pick = p;
       }
-      if (!pick) pick = [REAL_ROT[c % 3], ...REAL_VAR[c % 7]];
+      if (!pick) pick = [REAL_ROT[c % 3], ...REAL_VAR[c % REAL_VAR.length]];
       used.add(key(pick)); list.push(pick); c++;
     }
     realPlanCache[l] = list;
