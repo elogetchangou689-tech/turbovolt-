@@ -1628,7 +1628,7 @@ function showReal(id) {
     if (state === 'race' || state === 'count') toast('Préparation de la piste…');
     const ck = id + ':' + N + ':' + Math.round(P[0].x) + ':' + Math.round(P[0].z);
     const use = (ob, gd) => { sc.userData.ob = ob; sc.userData.gd = gd; if (realShown === id) { obCells = ob; gdCells = gd || null; obApplyWalls(); } };
-    obBuilding = true;
+    obBuilding = true; obBuildT0 = performance.now();
     obCacheGet(ck, hit => {
       if (hit && hit.ob instanceof Map) { obBuilding = false; use(hit.ob, hit.gd instanceof Map ? hit.gd : null); return; }
       try { obBuildAsync(sc, 31, (ob, gd) => { use(ob, gd); obCachePut(ck, {ob, gd}); }); }
@@ -2749,7 +2749,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 70, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 71, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -3672,7 +3672,7 @@ function obNear(reach) {
     obNearSet.add(Math.floor(x / 5) * 100003 + Math.floor(z / 5));
 }
 // V68 : même calcul, mais découpé en petits morceaux (10 ms) pour ne plus figer l'image au départ d'une course
-var obBuilding = false;
+var obBuilding = false, obBuildT0 = 0;
 // V70 : compteur d'images par seconde (en bas à droite) pour trouver ce qui ralentit
 (function () { let n = 0, t0 = performance.now(), worst = 0, last = t0;
   const tick = () => { const t = performance.now(); worst = Math.max(worst, t - last); last = t; n++;
@@ -3681,8 +3681,8 @@ var obBuilding = false;
   requestAnimationFrame(tick); })();
 // V69 : les murs calculés sont gardés dans le navigateur (IndexedDB) : chaque piste n'est préparée qu'une seule fois, pour toujours
 const OB_DB_VER = 'ob69';
-function obDb(cb) { try { const r = indexedDB.open('turbovolt-cache', 1); r.onupgradeneeded = () => r.result.createObjectStore('ob'); r.onsuccess = () => cb(r.result); r.onerror = () => cb(null); } catch (e) { cb(null); } }
-function obCacheGet(key, cb) { obDb(db => { if (!db) return cb(null); try { const q = db.transaction('ob').objectStore('ob').get(OB_DB_VER + ':' + key); q.onsuccess = () => cb(q.result || null); q.onerror = () => cb(null); } catch (e) { cb(null); } }); }
+function obDb(cb) { try { const r = indexedDB.open('turbovolt-cache', 1); r.onupgradeneeded = () => { try { r.result.createObjectStore('ob'); } catch (e) {} }; r.onsuccess = () => cb(r.result); r.onerror = () => cb(null); r.onblocked = () => cb(null); } catch (e) { cb(null); } }
+function obCacheGet(key, cb0) { let fired = false; const cb = v => { if (!fired) { fired = true; cb0(v); } }; setTimeout(() => cb(null), 1200); obDb(db => { if (!db) return cb(null); try { const q = db.transaction('ob').objectStore('ob').get(OB_DB_VER + ':' + key); q.onsuccess = () => cb(q.result || null); q.onerror = () => cb(null); } catch (e) { cb(null); } }); }
 function obCachePut(key, val) { obDb(db => { if (!db) return; try { db.transaction('ob', 'readwrite').objectStore('ob').put(val, OB_DB_VER + ':' + key); } catch (e) {} }); }
 function obBuildAsync(root, reach, done) {
   const cells = new Map();
@@ -3699,7 +3699,7 @@ function obBuildAsync(root, reach, done) {
     list.push(o);
   });
   const A = new THREE.Vector3(), B = new THREE.Vector3(), Cv = new THREE.Vector3();
-  let mi = 0, t = 0; obBuilding = true;
+  let mi = 0, t = 0; obBuilding = true; if (!obBuildT0) obBuildT0 = performance.now();
   const myGround = obGround, myNear = obNearSet;
   const step = () => { try { stepIn(); } catch (e) { obGround = null; obNearSet = null; obBuilding = false; done(cells, null); } };
   const stepIn = () => {
@@ -6292,7 +6292,8 @@ function loop() {
   let inp = readInput();
   if (autopilot && state === 'race') inp = autoInput();
   for (let k = 0; k < steps; k++) {
-  if (state === 'count' && !obBuilding) { cnt -= h; if (cnt <= 0) { state = 'race'; goTimer = 0.8; raceTime = 0; lapStart = 0; } }
+  if (state === 'count' && !(obBuilding && performance.now() - obBuildT0 < 5000)) { cnt -= h;   // V71 : on attend la piste 5 s au plus, jamais bloqué sur « 3 »
+    if (cnt <= 0) { state = 'race'; goTimer = 0.8; raceTime = 0; lapStart = 0; } }
   if (state === 'race') { goTimer -= h; raceTime += h; updatePlayer(h, inp); updateAIs(h); updatePolice(h); telSample(h, inp); }
   else if (state === 'done') { updatePlayer(h, {steer: 0, gas: 0, brake: 0.4, turbo: false}); updateAIs(h); }
   }
@@ -6599,6 +6600,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v70 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v71 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
