@@ -676,6 +676,10 @@ if (!save.v14) {
   save.v14 = true; save.settings.drive = 'real';
   if (save.inbox) save.inbox.unshift({id: 'v14', title: 'Nouveau : TurboVolt version 14', txt: 'Vraie physique de voiture (poids, pneus, dérapages, boîte 6 rapports), murs solides sur les pistes réalistes, peinture vernie et roues qui tournent sur tes voitures 3D, ciel réaliste, caméra plus vivante et nouveaux sons (turbo, pétarades, vent, rivaux). Frein à main : touche X, RB ou bouton DRIFT.', gift: {coins: 2000}, claimed: false});
 }
+if (!save.v78) {
+  save.v78 = true;
+  if (save.inbox) save.inbox.unshift({id: 'v78', title: 'Nouveau : TurboVolt version 78', txt: 'Fini les « trous » sur la piste : la voiture ne plonge plus dans les petits creux des raccords de la route.', gift: {coins: 100}, claimed: false});
+}
 if (!save.v77) {
   save.v77 = true;
   if (save.inbox) save.inbox.unshift({id: 'v77', title: 'Nouveau : TurboVolt version 77', txt: 'Les 5 pistes 3D se jouent maintenant dans le sens des flèches peintes sur la route.', gift: {coins: 100}, claimed: false});
@@ -2782,7 +2786,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 77, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 78, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -4074,8 +4078,10 @@ function kerbBump(x, z, s) { const a = Math.abs(s); return a > HALF && a < WALL 
 function roadY(o, i, s, x, z) {
   const base = surfY(i, s);
   if (gdCells) {
-    const g = groundAt(x, z, base + (o.gOff || 0));
-    if (g !== null) { o.gOff = g - base; return g; }
+    let g = groundAt(x, z, base + (o.gOff || 0));
+    // V78 : un « trou » soudain (raccord du décor, plaque d'égout, case vide) n'est plus suivi : la route ne s'enfonce pas d'un coup
+    if (g !== null && g < base + (o.gOff || 0) - 0.06) g = base + (o.gOff || 0) - 0.02;
+    if (g !== null) { o.gOff += ((g - base) - (o.gOff || 0)) * 0.5; return base + o.gOff; }
     o.gOff = (o.gOff || 0) * 0.98;
     return base + o.gOff;
   }
@@ -4084,7 +4090,7 @@ function roadY(o, i, s, x, z) {
 // hauteur du sol vue par une roue (avec les vibreurs)
 function wheelGround(o, i, x, z) {
   const s = lateral(i, x, z), base = surfY(i, s);
-  if (gdCells) { const g = groundAt(x, z, base + (o.gOff || 0)); return g !== null ? g : base + (o.gOff || 0); }
+  if (gdCells) { const ref = base + (o.gOff || 0); let g = groundAt(x, z, ref); if (g === null || g < ref - 0.06) g = ref; return Math.min(g, ref + 0.12); }   // V78 : pas de creux brusques sous une roue
   return base + roadBump(x, z) + kerbBump(x, z, s);
 }
 
@@ -6634,6 +6640,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v77 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v78 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
