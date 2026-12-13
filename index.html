@@ -1633,7 +1633,6 @@ function showReal(id) {
   obCells = null; gdCells = null;
   if (sc.userData.ob) { obCells = sc.userData.ob; gdCells = sc.userData.gd || null; obApplyWalls(); }
   else {
-    if (state === 'race' || state === 'count') toast('Préparation de la piste…');
     const ck = id + ':' + N + ':' + Math.round(P[0].x) + ':' + Math.round(P[0].z);
     const use = (ob, gd) => { sc.userData.ob = ob; sc.userData.gd = gd; if (realShown === id) { obCells = ob; gdCells = gd || null; obApplyWalls(); } };
     obBuilding = true; obBuildT0 = performance.now();
@@ -2757,7 +2756,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 72, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 73, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -3713,7 +3712,7 @@ function obBuildAsync(root, reach, done) {
   const stepIn = () => {
     obGround = myGround; obNearSet = myNear;
     const t0 = performance.now();
-    while (mi < list.length && performance.now() - t0 < (state === 'count' ? 40 : 12)) {
+    while (mi < list.length && performance.now() - t0 < 8) {   // V73 : tranches plus courtes : l'image reste fluide
       const o = list[mi], pos = o.geometry.attributes.position, idx = o.geometry.index, mw = o.matrixWorld, n = idx ? idx.count : pos.count;
       for (let k = 0; k < 400 && t + 2 < n; k++, t += 3) {
         const i0 = idx ? idx.getX(t) : t, i1 = idx ? idx.getX(t + 1) : t + 1, i2 = idx ? idx.getX(t + 2) : t + 2;
@@ -6300,7 +6299,7 @@ function loop() {
   let inp = readInput();
   if (autopilot && state === 'race') inp = autoInput();
   for (let k = 0; k < steps; k++) {
-  if (state === 'count' && !(obBuilding && performance.now() - obBuildT0 < 5000)) { cnt -= h;   // V71 : on attend la piste 5 s au plus, jamais bloqué sur « 3 »
+  if (state === 'count') { cnt -= h;   // V73 : le compte à rebours ne s'arrête plus jamais   // V71 : on attend la piste 5 s au plus, jamais bloqué sur « 3 »
     if (cnt <= 0) { state = 'race'; goTimer = 0.8; raceTime = 0; lapStart = 0; } }
   if (state === 'race') { goTimer -= h; raceTime += h; updatePlayer(h, inp); updateAIs(h); updatePolice(h); telSample(h, inp); }
   else if (state === 'done') { updatePlayer(h, {steer: 0, gas: 0, brake: 0.4, turbo: false}); updateAIs(h); }
@@ -6608,6 +6607,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v72 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v73 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
