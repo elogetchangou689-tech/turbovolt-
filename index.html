@@ -669,6 +669,10 @@ if (!save.v14) {
   save.v14 = true; save.settings.drive = 'real';
   if (save.inbox) save.inbox.unshift({id: 'v14', title: 'Nouveau : TurboVolt version 14', txt: 'Vraie physique de voiture (poids, pneus, dérapages, boîte 6 rapports), murs solides sur les pistes réalistes, peinture vernie et roues qui tournent sur tes voitures 3D, ciel réaliste, caméra plus vivante et nouveaux sons (turbo, pétarades, vent, rivaux). Frein à main : touche X, RB ou bouton DRIFT.', gift: {coins: 2000}, claimed: false});
 }
+if (!save.v65) {
+  save.v65 = true;
+  if (save.inbox) save.inbox.unshift({id: 'v65', title: 'Nouveau : TurboVolt version 65', txt: 'Vue intérieure : le pilote referme maintenant vraiment les doigts sur le volant, et ses mains tournent avec lui.', gift: {coins: 100}, claimed: false});
+}
 if (!save.v64) {
   save.v64 = true;
   if (save.inbox) save.inbox.unshift({id: 'v64', title: 'Nouveau : TurboVolt version 64', txt: 'La voiture est mieux posée sur la piste : suspension de course plus ferme sans rebond, la caisse bouge 2 à 3 fois moins au freinage et en virage, les pneus accrochent mieux et l’ombre sous la voiture la colle au sol.', gift: {coins: 100}, claimed: false});
@@ -2188,6 +2192,9 @@ function attachRacer(m) {
     head: bn(/Head$/), LI: [bn(/LeftHandIndex1$/), bn(/LeftHandIndex2$/), bn(/LeftHandIndex3$/)].filter(Boolean),
     RI: [bn(/RightHandIndex1$/), bn(/RightHandIndex2$/), bn(/RightHandIndex3$/)].filter(Boolean),
     LP: bn(/LeftHandPinky1$/), RP: bn(/RightHandPinky1$/)};
+  // V65 : tous les doigts (et le pouce) pour refermer vraiment la main sur le volant
+  const fing = side => ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb'].map(f => [1, 2, 3].map(n => bn(new RegExp(side + 'Hand' + f + n + '$'))).filter(Boolean)).filter(c => c.length);
+  B.LFing = fing('Left'); B.RFing = fing('Right');
   if (!B.LA || !B.LH || !B.RA || !B.RH) { attachGirl(m); return; }
   const root = new THREE.Group(); root.add(obj); m.inner.add(root);
   // taille : 1,80 m (casque compris)
@@ -2208,7 +2215,7 @@ function attachRacer(m) {
   root.position.add(wc.sub(mid));
   m.group.updateMatrixWorld(true);
   // mémoire de la pose et des poignets dans le repère du volant
-  const keep = [B.LA, B.LF, B.LH, B.RA, B.RF, B.RH, ...B.LI, ...B.RI];
+  const keep = [...new Set([B.LA, B.LF, B.LH, B.RA, B.RF, B.RH, ...B.LI, ...B.RI, ...B.LFing.flat(), ...B.RFing.flat()])];
   const pose = keep.map(b => b.quaternion.clone());
   const wristL = m.wheelRot.worldToLocal(B.LH.getWorldPosition(new THREE.Vector3()));
   const wristR = m.wheelRot.worldToLocal(B.RH.getWorldPosition(new THREE.Vector3()));
@@ -2235,6 +2242,23 @@ function poseRacer(m) {
     const pole = E.clone().sub(S);
     twoBone(A, F, H, m.wheelRot.localToWorld(wl.clone()), pole);
     if (Math.abs(ang) > 1e-4) rotWorld(H, axis, ang);                    // la main tourne avec le volant
+    // V65 : la main se referme sur la jante : chaque doigt s'enroule vers la jante (sens choisi automatiquement)
+    const FG = s === 'L' ? r.B.LFing : r.B.RFing;
+    if (FG && FG.length) {
+      H.updateMatrixWorld(true);
+      const hp = H.getWorldPosition(new THREE.Vector3()), hl = m.wheelRot.worldToLocal(hp.clone());
+      const rr = Math.max(0.08, Math.hypot(hl.x, hl.y) - 0.035), aa = Math.atan2(hl.y, hl.x);
+      const rim = m.wheelRot.localToWorld(new THREE.Vector3(Math.cos(aa) * rr, Math.sin(aa) * rr, hl.z - 0.02));
+      for (const ch of FG) {
+        const thumb = /Thumb/.test(ch[0].name), b0 = ch[0], tip = ch[ch.length - 1];
+        const pa = b0.getWorldPosition(new THREE.Vector3()), pb = (ch[1] || tip).getWorldPosition(new THREE.Vector3());
+        const dirF = pb.clone().sub(pa).normalize(), toR = rim.clone().sub(pa).normalize();
+        let ax3 = new THREE.Vector3().crossVectors(dirF, toR); if (ax3.lengthSq() < 1e-8) continue; ax3.normalize();
+        const amt = thumb ? 0.35 : 0.62;
+        for (const b of ch) { rotWorld(b, ax3, amt); b.updateMatrixWorld(true); }
+        if (!thumb && tip.getWorldPosition(new THREE.Vector3()).distanceTo(rim) > pa.distanceTo(rim) + 0.04) { for (const b of [...ch].reverse()) rotWorld(b, ax3, -2 * amt); }
+      }
+    }
     // index qui tire la palette au changement de vitesse
     if (m.padT > 0 && m.padSide === s && I.length && P) {
       const ax2 = I[0].getWorldPosition(new THREE.Vector3()).sub(P.getWorldPosition(new THREE.Vector3())).normalize();
@@ -2699,7 +2723,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 64, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 65, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -6493,6 +6517,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:600 11px Arial;color:#ffffff88;z-index:50;pointer-events:none">TurboVolt v64</div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:600 11px Arial;color:#ffffff88;z-index:50;pointer-events:none">TurboVolt v65</div>
 </body>
 </html>
