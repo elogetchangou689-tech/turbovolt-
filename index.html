@@ -439,6 +439,7 @@ var RACES_PER_LEAGUE = 15;
 const REAL_ROT = ['japan', 'shanghai', 'korea'];
 // V72 : plus de sens inverse : les flèches peintes sur les pistes 3D montrent le sens normal de la course
 const REAL_VAR = [[], ['rain'], ['night'], ['night', 'rain']];
+const REAL_FLIP = {japan: true};
 const RPN = REAL_PLAN.map(lg => { const seen = new Set(); return lg.map(p => { let q = p.filter(v => v !== 'rev');
   for (const add of ['night', 'rain']) { if (!seen.has(q.join('+'))) break; if (!q.includes(add)) q = [...q, add]; }
   seen.add(q.join('+')); return q; }); });
@@ -463,7 +464,9 @@ function realPlanOf(l, r) {
     }
     realPlanCache[l] = list;
   }
-  return realPlanCache[l][r - 1];
+  // V75 : sur Château Sakura, les flèches peintes montrent l'autre sens : on y roule donc toujours dans le sens des flèches
+  const pl = realPlanCache[l][r - 1];
+  return REAL_FLIP[pl[0]] ? [...pl, 'rev'] : pl;
 }
 var L1_CTRL = [[0,0,0],[0,0,120],[20,6,190],[80,14,220],[150,14,200],[190,6,140],[170,0,80],[120,4,50],[90,10,0],[110,4,-60],[170,0,-100],[180,2,-170],[120,8,-210],[40,12,-200],[-20,4,-150],[-30,0,-70]];
 function seeded(seed) { let s = seed % 2147483647; if (s <= 0) s += 2147483646; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
@@ -672,6 +675,10 @@ if (!save.v15) {
 if (!save.v14) {
   save.v14 = true; save.settings.drive = 'real';
   if (save.inbox) save.inbox.unshift({id: 'v14', title: 'Nouveau : TurboVolt version 14', txt: 'Vraie physique de voiture (poids, pneus, dérapages, boîte 6 rapports), murs solides sur les pistes réalistes, peinture vernie et roues qui tournent sur tes voitures 3D, ciel réaliste, caméra plus vivante et nouveaux sons (turbo, pétarades, vent, rivaux). Frein à main : touche X, RB ou bouton DRIFT.', gift: {coins: 2000}, claimed: false});
+}
+if (!save.v75) {
+  save.v75 = true;
+  if (save.inbox) save.inbox.unshift({id: 'v75', title: 'Nouveau : TurboVolt version 75', txt: 'Château Sakura se joue maintenant dans le sens des flèches peintes sur la piste. Et le jeu ne se fige plus en pleine course.', gift: {coins: 100}, claimed: false});
 }
 if (!save.v72) {
   save.v72 = true;
@@ -2754,7 +2761,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 74, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 75, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -6606,6 +6613,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v74 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v75 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
