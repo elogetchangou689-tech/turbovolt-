@@ -676,6 +676,10 @@ if (!save.v14) {
   save.v14 = true; save.settings.drive = 'real';
   if (save.inbox) save.inbox.unshift({id: 'v14', title: 'Nouveau : TurboVolt version 14', txt: 'Vraie physique de voiture (poids, pneus, dérapages, boîte 6 rapports), murs solides sur les pistes réalistes, peinture vernie et roues qui tournent sur tes voitures 3D, ciel réaliste, caméra plus vivante et nouveaux sons (turbo, pétarades, vent, rivaux). Frein à main : touche X, RB ou bouton DRIFT.', gift: {coins: 2000}, claimed: false});
 }
+if (!save.v94) {
+  save.v94 = true;
+  if (save.inbox) save.inbox.unshift({id: 'v94', title: 'Nouveau : TurboVolt version 94', txt: 'Plus fluide sur les PC avec carte graphique intégrée (Intel) et caméra qui ne passe plus sous le sol dans les creux : tu vois toujours ta voiture.', gift: {coins: 100}, claimed: false});
+}
 if (!save.v93) {
   save.v93 = true;
   if (save.inbox) save.inbox.unshift({id: 'v93', title: 'Nouveau : course à 2 en ligne', txt: 'Joue contre un ami sur deux ordinateurs ou tablettes ! Menu « À 2 en ligne » : l’un crée la partie et donne le code à 4 chiffres, l’autre le tape dans « Rejoindre ».', gift: {coins: 200}, claimed: false});
@@ -970,11 +974,16 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x8fd3ff);
 scene.fog = new THREE.Fog(0x8fd3ff, 160, 950);
 const camera = new THREE.PerspectiveCamera(64, innerWidth / innerHeight, 0.05, 4000);
-const renderer = new THREE.WebGLRenderer({antialias: true});
+// V94 : carte graphique intégrée (Intel UHD, etc.) : réglages plus légers dès le départ
+var WEAK_GPU = (() => { try { const c = document.createElement('canvas'), gl = c.getContext('webgl'); if (!gl) return false;
+  const e = gl.getExtension('WEBGL_debug_renderer_info'), n = e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+  const l = gl.getExtension('WEBGL_lose_context'); if (l) l.loseContext();
+  return /intel|uhd|hd graphics|iris|mali|adreno|powervr|swiftshader|llvmpipe|basic render/i.test(n || '') && !/\barc\b/i.test(n || ''); } catch (e) { return false; } })();
+const renderer = new THREE.WebGLRenderer({antialias: !WEAK_GPU});   // V94 : sans anticrénelage sur carte intégrée (très coûteux pour elle)
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = WEAK_GPU ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;   // V94
 // lumière réaliste : couleurs justes des modèles 3D (sRGB) + rendu « cinéma » (ACES)
 try {
   const sv = JSON.parse(localStorage.getItem('turbovolt_save_v2') || '{}');
@@ -1000,6 +1009,7 @@ sun.shadow.bias = -0.0006;
 if (sun.shadow.normalBias !== undefined) sun.shadow.normalBias = 0.025;
 if (!('ontouchstart' in window)) sun.shadow.mapSize.set(2048, 2048);   // V87 : 2048 au lieu de 4096 (4 fois moins de travail pour la carte graphique)
  else sun.shadow.mapSize.set(1024, 1024);   // V47 : tablette plus fluide      // V14 : ombres plus fines sur ordinateur
+if (WEAK_GPU) sun.shadow.mapSize.set(1024, 1024);   // V94
 scene.add(sun); scene.add(sun.target);
 let sunOffset = [60, 120, 40];
 
@@ -2857,7 +2867,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 93, gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 94, gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -4686,6 +4696,7 @@ function finishRace() {
 /* ---------- Caméra ---------- */
 const fwd = new THREE.Vector3(), want = new THREE.Vector3();
 let camYaw = 0, camFree = 1; const camG = {x: 0, z: 0}, headG = {x: 0, z: 0}, camRaw = new THREE.Vector3();
+let camLift = 0;
 function updateCamera(dt) {
   if (MENU_STATES.includes(state)) {
     menuAng += dt * 0.35;
@@ -4759,6 +4770,8 @@ function updateCamera(dt) {
     camera.position.copy(camRaw);
     if (camera.position.y < player.y + 1.2) camera.position.y = player.y + 1.2;
     camAvoidWalls(dt);
+    { const cg = groundAt(camera.position.x, camera.position.z, player.y + 2);   // V94 : dans les creux et descentes, la caméra reste au-dessus du sol (on voit la voiture)
+      if (cg !== null && isFinite(cg) && cg < player.y + 15) { camLift = Math.max(camLift * Math.exp(-3 * dt), cg + 1.4 - camera.position.y); if (camLift > 0) camera.position.y += camLift; } else camLift *= Math.exp(-3 * dt); }
     const spr = Math.max(0, player.speed) / CARS[save.car].max, rough = (Math.abs(player.s) > HALF ? 0.06 : 0.012) * spr * spr;
     camera.position.x += (Math.random() - 0.5) * rough; camera.position.y += (Math.random() - 0.5) * rough;
     if (rear) camera.lookAt(player.x - fwd.x * 9, player.y + 1.0, player.z - fwd.z * 9);   // V25 : on regarde derrière
@@ -5589,7 +5602,7 @@ function adaptRes(rawDt) {
   fpsAcc += rawDt; fpsN++; fpsT += rawDt;
   if (fpsT < 2) return;
   const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; fpsT = 0;
-  const cur = renderer.getPixelRatio(), minPR = isTouch() ? 0.7 : 0.85;
+  const cur = renderer.getPixelRatio(), minPR = isTouch() ? 0.7 : WEAK_GPU ? 0.65 : 0.85;
   if (fps < 40 && cur <= minPR + 0.01 && sun.shadow.mapSize.x > 1024) {   // V86 : déjà au minimum -> ombres moins fines
     sun.shadow.mapSize.set(sun.shadow.mapSize.x / 2, sun.shadow.mapSize.y / 2); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } return; }
   if (fps < 48 && cur > minPR + 0.01) { dynPR = Math.max(minPR, cur * (fps < 32 ? 0.75 : 0.87)); fpsGood = 0; }
@@ -6678,6 +6691,8 @@ function loop() {
   }
   skyDome.position.copy(camera.position);
   const menuNow = performance.now();
+  if (WEAK_GPU && !duoLive && scene.fog && scene.fog.far < 3000) {          // V94 : on ne dessine pas ce que le brouillard cache
+    const far = scene.fog.far + 30; if (camera.far !== far) { camera.far = far; camera.updateProjectionMatrix(); } skyDome.scale.setScalar(far * 0.95 / 3200); }
   if (duoLive && (state === 'race' || state === 'count' || state === 'done')) renderDuo(dt);
   else if (state === 'race' || state === 'count' || state === 'done' || menuNow - (loop.lastR || 0) > 32) { loop.lastR = menuNow; renderer.render(scene, camera); }
   duoHud();   // V87 : menus à 30 img/s
@@ -6963,6 +6978,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v93 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v94 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
