@@ -676,6 +676,10 @@ if (!save.v14) {
   save.v14 = true; save.settings.drive = 'real';
   if (save.inbox) save.inbox.unshift({id: 'v14', title: 'Nouveau : TurboVolt version 14', txt: 'Vraie physique de voiture (poids, pneus, dérapages, boîte 6 rapports), murs solides sur les pistes réalistes, peinture vernie et roues qui tournent sur tes voitures 3D, ciel réaliste, caméra plus vivante et nouveaux sons (turbo, pétarades, vent, rivaux). Frein à main : touche X, RB ou bouton DRIFT.', gift: {coins: 2000}, claimed: false});
 }
+if (!save.v93) {
+  save.v93 = true;
+  if (save.inbox) save.inbox.unshift({id: 'v93', title: 'Nouveau : course à 2 en ligne', txt: 'Joue contre un ami sur deux ordinateurs ou tablettes ! Menu « À 2 en ligne » : l’un crée la partie et donne le code à 4 chiffres, l’autre le tape dans « Rejoindre ».', gift: {coins: 200}, claimed: false});
+}
 if (!save.v92) {
   save.v92 = true;
   if (save.inbox) save.inbox.unshift({id: 'v92', title: '2 joueurs plus fluide', txt: 'L’écran coupé en deux demande beaucoup moins de travail au PC : moins de décor au loin, ombres et résolution allégées.', gift: {coins: 100}, claimed: false});
@@ -2853,7 +2857,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 92, gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 93, gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -2899,12 +2903,12 @@ function selectRace(l, r) {
 let pausedFrom = 'race';
 function pauseGame() { if (state !== 'race' && state !== 'count') return; pausedFrom = state; state = 'pause'; renderBox(); }
 function resumeGame() { if (state !== 'pause') return; state = pausedFrom; clock.getDelta(); renderBox(); }
-addEventListener('blur', pauseGame);
+addEventListener('blur', () => { if (!net.on) pauseGame(); });   // V93 : pas de pause en course en ligne
 function abandon() {
   autopilot = false;
   cs(save.car).cond = Math.round(condNow); persist();
   musicStop();
-  state = 'menu'; resetAll(); renderBox();
+  state = 'menu'; if (net.inRace) { net.inRace = false; buildRivals(); } resetAll(); renderBox();
 }
 
 /* ---------- Entrées ---------- */
@@ -4634,7 +4638,7 @@ function updateAIs(dt) {
     a.avoid = Math.max(-9, Math.min(9, a.avoid));
     target = Math.min(target, av.cap);
     target *= 1 - Math.min(0.1, (a.hurt || 0) * 0.0015);              // voiture abîmée : un peu moins rapide
-    aiDrive(a, target, dt);                                          // V16 : il conduit vraiment
+    if (a.remote) netDrive(a, dt); else aiDrive(a, target, dt);     // V93 : ton ami en ligne / V16 : il conduit vraiment
     a.model.wheels.forEach(w => w.rotation.x += a.speed * dt / 0.42);
     spinGlb(a.model, a.speed, dt, 0);
     a.model.flames.forEach(f => { f.visible = a.boost; if (a.boost) f.scale.set(1, 0.7 + Math.random() * 0.7, 1); });
@@ -5056,6 +5060,7 @@ function renderHome() {
     <div class="tile" data-act="police">🚓<span>Poursuite</span></div>
     <div class="tile" data-act="photo">📷<span>Photo</span></div>
     <div class="tile" data-act="duo">👥<span>2 joueurs : ${save.settings.duo ? 'OUI' : 'NON'}</span></div>
+    <div class="tile" data-act="netduo">🏎️<span>À 2 en ligne</span></div>
   </div>
   <div class="go" data-act="career"><b>COURSE</b><small>${lg.name} · ${L.name}${L.real ? ' · ' + REAL_TRACKS[L.real.id].name : ''}</small></div>`;
 }
@@ -5486,6 +5491,7 @@ function act(a) {
       const target = pendingRace || LV();
       if (target.league !== LV().league || target.r !== LV().r) selectRace(target.league, target.r);
       pendingRace = null;
+      if (net.inRace) { net.inRace = false; selectRace(target.league, target.r); }   // V93 : après un duel en ligne, les vrais rivaux reviennent
       if (!owned(save.car)) { toast('Achète d\'abord cette voiture, ou choisis-en une autre.'); state = 'menu'; break; }
       if (inRepair(save.car)) { toast('Ta voiture est au garage.'); state = 'garage'; break; }
       if (save.energy <= 0) { toast('Plus d\'énergie : attends un peu ou recharge au garage.'); state = 'garage'; break; }
@@ -6060,10 +6066,11 @@ function chatHTML() {
 }
 function clubStars(id) { const e = fb.league.find(x => x[0] === id); return e ? e[1] : 0; }
 function onlineHTML() {
-  const tabs = [['profil', '👤 Profil'], ['ref', '🤝 Parrainage'], ['club', '🏁 Mon club'], ['league', '🏆 Ligue des clubs']]
+  const tabs = [['duel', '🏎️ Course à 2'], ['profil', '👤 Profil'], ['ref', '🤝 Parrainage'], ['club', '🏁 Mon club'], ['league', '🏆 Ligue des clubs']]
     .map(([k, t]) => `<span class="tab ${fb.tab === k ? 'on' : ''}" data-act="otab:${k}">${t}</span>`).join('');
   let body = '';
-  if (!fb.ready) body = fb.err ? `<p class="note" style="color:#ff6b6b">${esc(fb.err)}</p><div class="btn" data-act="onlinego">Réessayer</div>`
+  if (fb.tab === 'duel') body = netHTML();
+  else if (!fb.ready) body = fb.err ? `<p class="note" style="color:#ff6b6b">${esc(fb.err)}</p><div class="btn" data-act="onlinego">Réessayer</div>`
     : `<p class="note">Connexion au serveur TurboVolt…</p>`;
   else if (fb.tab === 'profil') body = `
     <div class="lbl">Ton pseudo (visible par les autres joueurs)</div>
@@ -6109,6 +6116,10 @@ function onlineAct(k, v) {
     case 'online': state = 'online'; fbInit().then(() => renderBox()); break;
     case 'onlinego': fbInit(); break;
     case 'otab': fb.tab = v; if (fb.ready) fbRefresh(); break;
+    case 'netduo': fb.tab = 'duel'; state = 'online'; fbInit(); break;
+    case 'nethost': netHost(); break;
+    case 'netjoin': { const el = $('netIn'); netJoin(el && el.value); return true; }
+    case 'netstop': netClose(''); net.role = ''; net.code = ''; break;
     case 'nick': { const el = $('nickIn'); if (el) { save.nick = el.value.trim().slice(0, 16); persist(); fbPush(); toast('Pseudo enregistré !'); } break; }
     case 'refgo': { const el = $('refIn'); enterRef(el && el.value); return true; }
     case 'cnew': { const el = $('clubIn'); createClub(el && el.value); return true; }
@@ -6120,6 +6131,126 @@ function onlineAct(k, v) {
   renderBox(); return true;
 }
 
+
+/* =========================================================
+   V93 : COURSE À 2 EN LIGNE (deux ordinateurs / tablettes)
+   Le serveur Firebase sert seulement à se trouver (un code à 4 chiffres),
+   ensuite les deux jeux se parlent directement (WebRTC), 20 fois par seconde.
+   ========================================================= */
+var net = {on: false, role: '', code: '', pc: null, dc: null, unsub: null, msg: '', rx: null, lastRx: 0, sendT: 0, friend: null, inRace: false};
+const NET_ICE = {iceServers: [{urls: 'stun:stun.l.google.com:19302'}, {urls: 'stun:stun1.l.google.com:19302'}, {urls: 'stun:stun.cloudflare.com:3478'}]};
+function netSay(t) { net.msg = t; if (state === 'online') renderBox(); }
+function netIce(pc) {
+  return new Promise(res => { if (pc.iceGatheringState === 'complete') return res();
+    const t = setTimeout(res, 4000); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } }); });
+}
+function netClose(why) {
+  try { net.unsub && net.unsub(); } catch (e) {}
+  try { net.dc && net.dc.close(); } catch (e) {}
+  try { net.pc && net.pc.close(); } catch (e) {}
+  const was = net.on; net.on = false; net.pc = net.dc = net.unsub = null; net.inRace = false;
+  if (ais[0]) ais[0].remote = false;
+  if (was && why) toast(why);
+  net.msg = why || '';
+}
+function netWire(dc) {
+  net.dc = dc;
+  dc.onopen = () => { net.on = true; net.lastRx = performance.now();
+    dc.send(JSON.stringify({t: 'hello', car: save.car, nick: save.nick || DRIVERS[save.driver].name}));
+    netSay('✅ Connecté !' + (net.role === 'host' ? ' La course démarre…' : ' La course va démarrer…'));
+    if (net.role === 'host') setTimeout(() => { const L = LV(); netSend({t: 'start', l: L.league, r: L.r}); netStart(L.league, L.r); }, 1200);
+  };
+  dc.onclose = () => netClose('🔌 Ton ami s’est déconnecté.');
+  dc.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+    net.lastRx = performance.now();
+    if (m.t === 'hello') net.friend = m;
+    else if (m.t === 'start') netStart(m.l, m.r);
+    else if (m.t === 'p') net.rx = m; };
+}
+function netSend(o) { try { if (net.dc && net.dc.readyState === 'open') net.dc.send(JSON.stringify(o)); } catch (e) {} }
+function netHost() {
+  netClose(''); net.role = 'host'; net.code = String(1000 + Math.floor(Math.random() * 9000));
+  netSay('Préparation…');
+  fbInit().then(() => {
+    if (!fb.ready) { netSay('Pas de connexion au serveur.'); return; }
+    const pc = net.pc = new RTCPeerConnection(NET_ICE);
+    netWire(pc.createDataChannel('tv'));
+    return pc.createOffer().then(o => pc.setLocalDescription(o)).then(() => netIce(pc)).then(() => {
+      const ref = fb.db.collection('duels').doc(net.code);
+      return ref.set({offer: pc.localDescription.sdp, host: fb.uid, ts: Date.now()}).then(() => {
+        netSay('Donne ce code à ton ami : il choisit « Rejoindre » et le tape.');
+        net.unsub = ref.onSnapshot(d => { const v = d.data();
+          if (v && v.answer && !pc.remoteDescription) pc.setRemoteDescription({type: 'answer', sdp: v.answer}).catch(() => netSay('La connexion a échoué. Réessaie.')); });
+      });
+    });
+  }).catch(e => netSay('Impossible de créer la partie (' + ((e && e.code) || (e && e.message) || 'erreur') + ').'));
+}
+function netJoin(code) {
+  code = String(code || '').replace(/\D/g, '');
+  if (code.length !== 4) { toast('Tape le code à 4 chiffres de ton ami.'); return; }
+  netClose(''); net.role = 'guest'; net.code = code; netSay('Recherche de la partie ' + code + '…');
+  fbInit().then(() => {
+    if (!fb.ready) { netSay('Pas de connexion au serveur.'); return; }
+    const ref = fb.db.collection('duels').doc(code);
+    return ref.get().then(d => {
+      const v = d.exists && d.data();
+      if (!v || !v.offer || Date.now() - (v.ts || 0) > 30 * 60e3) { netSay('Aucune partie avec ce code. Vérifie le code avec ton ami.'); return; }
+      const pc = net.pc = new RTCPeerConnection(NET_ICE);
+      pc.ondatachannel = e => netWire(e.channel);
+      return pc.setRemoteDescription({type: 'offer', sdp: v.offer}).then(() => pc.createAnswer()).then(a => pc.setLocalDescription(a))
+        .then(() => netIce(pc)).then(() => ref.update({answer: pc.localDescription.sdp})).then(() => {
+          netSay('Connexion à ton ami…');
+          setTimeout(() => { if (!net.on && net.role === 'guest' && net.code === code) netSay('La connexion ne passe pas entre vos deux réseaux. Essayez sur le même Wi-Fi.'); }, 15000);
+        });
+    });
+  }).catch(e => netSay('Impossible de rejoindre (' + ((e && e.code) || (e && e.message) || 'erreur') + ').'));
+}
+// Les deux joueurs lancent la même course : un seul rival = ton ami
+function netStart(l, r) {
+  selectRace(l, r);
+  ais.slice(1).forEach(a => { if (a.model) scene.remove(a.model.group); });
+  ais = ais.slice(0, 1);
+  const a = ais[0]; if (!a) return;
+  const f = net.friend || {};
+  a.remote = true; a.name = String(f.nick || 'Ton ami').slice(0, 16);
+  if (typeof f.car === 'number' && CARS[f.car]) a.car = f.car;
+  rebuildAI(0);
+  net.rx = null; net.inRace = true;
+  startRace();
+  if (net.role === 'guest') { placePlayer(10, -3.5, false); if (player.model) syncPlayerMesh(0, 0); }
+  a.prog = 10; a.lap = 1; positionAI(a);
+}
+// La voiture de ton ami suit ce que son jeu envoie (en douceur)
+function netDrive(a, dt) {
+  const m = net.rx;
+  if (m) {
+    const k = Math.min(1, dt * 14);
+    a.x += (m.x - a.x) * k; a.z += (m.z - a.z) * k; a.y = (a.y ?? m.y) + (m.y - (a.y ?? m.y)) * k;
+    a.h += wrapA(m.h - a.h) * k; a.speed = m.v; a.lap = m.l; a.idx = m.i; a.prog = m.p; a.s = m.s;
+    if (a.sim) { a.sim.vx = m.v; a.sim.vy = 0; a.sim.r = 0; }
+    if (m.d && !a.done) { a.done = true; finishOrder.push(a); }
+  }
+  syncAI(a, dt);
+}
+function netTick(rawDt) {
+  if (!net.on) return;
+  if (performance.now() - net.lastRx > 8000) { netClose('🔌 Plus de nouvelles de ton ami : partie arrêtée.'); return; }
+  if ((net.sendT -= rawDt) > 0) return; net.sendT = 0.05;
+  if (state === 'race' || state === 'count' || state === 'done' || state === 'pause')
+    netSend({t: 'p', x: +player.x.toFixed(2), z: +player.z.toFixed(2), y: +(player.y || 0).toFixed(2), h: +player.h.toFixed(3), v: +player.speed.toFixed(2),
+      l: player.lap, i: player.idx, p: player.idx, s: +(player.s || 0).toFixed(2), d: player.finished ? 1 : 0});
+}
+function netHTML() {
+  const st = net.on ? '🟢 Connecté avec ' + esc((net.friend && net.friend.nick) || 'ton ami') : net.role ? '🟡 En attente' : '';
+  return `<p class="note">Joue contre un ami sur <b>son propre ordinateur ou sa tablette</b>, chacun chez soi ou à côté. Vous roulez sur la même piste, en même temps.</p>
+    <div class="btn" data-act="nethost">🏁 Créer une partie</div>
+    ${net.role === 'host' && net.code ? `<p class="note">Code de la partie : <b style="font-size:34px;color:#3df2ff;letter-spacing:6px">${net.code}</b></p>` : ''}
+    <div class="lbl">Ton ami a créé la partie ? Tape son code :</div>
+    <input id="netIn" class="txt" maxlength="4" inputmode="numeric" placeholder="1234" value="${net.role === 'guest' ? net.code : ''}"> <span ${smallBtn} data-act="netjoin">Rejoindre</span>
+    ${st ? `<p class="note">${st}</p>` : ''}${net.msg ? `<p class="note">${esc(net.msg)}</p>` : ''}
+    ${net.role ? `<div class="btn b2" data-act="netstop">Annuler</div>` : ''}
+    <p class="tm">La course choisie est celle de la personne qui crée la partie. Pas de rivaux : c’est un duel entre vous deux.</p>`;
+}
 /* =========================================================
    VERSION 12 : DRIFT, POURSUITE POLICE, BLING, MODE PHOTO
    ========================================================= */
@@ -6513,7 +6644,8 @@ function loop() {
   requestAnimationFrame(loop);
   // V47 : si l'image ralentit (tablette), la course ne passe plus au ralenti : on rattrape le temps en petits pas
   const rawDt = clock.getDelta(), dtAll = Math.min(rawDt, 0.12), steps = Math.max(1, Math.ceil(dtAll / 0.04 - 1e-6)), dt = dtAll, h = dtAll / steps;
-  duoLive = !!(save.settings.duo && ais[0] && p2Pad());
+  duoLive = !net.on && !!(save.settings.duo && ais[0] && p2Pad());
+  netTick(rawDt);
   adaptRes(rawDt); aiLod(rawDt);
   let inp = readInput();
   if (autopilot && state === 'race') inp = autoInput();
@@ -6831,6 +6963,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v92 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v93 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
