@@ -2871,7 +2871,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 95, weak: WEAK_GPU ? 1 : 0, pr: +renderer.getPixelRatio().toFixed(2), gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 96, weak: WEAK_GPU ? 1 : 0, pr: +renderer.getPixelRatio().toFixed(2), gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -4775,7 +4775,7 @@ function updateCamera(dt) {
     if (camera.position.y < player.y + 1.2) camera.position.y = player.y + 1.2;
     camAvoidWalls(dt);
     { const cg = groundAt(camera.position.x, camera.position.z, player.y + 2);   // V94 : dans les creux et descentes, la caméra reste au-dessus du sol (on voit la voiture)
-      if (cg !== null && isFinite(cg) && cg < player.y + 15) { camLift = Math.max(camLift * Math.exp(-3 * dt), cg + 1.4 - camera.position.y); if (camLift > 0) camera.position.y += camLift; } else camLift *= Math.exp(-3 * dt); }
+      if (cg !== null && isFinite(cg) && cg < player.y + 3) {   /* V96 : un pont au-dessus n est pas le sol */ camLift = Math.max(camLift * Math.exp(-3 * dt), cg + 1.4 - camera.position.y); if (camLift > 0) camera.position.y += camLift; } else camLift *= Math.exp(-3 * dt); }
     const spr = Math.max(0, player.speed) / CARS[save.car].max, rough = (Math.abs(player.s) > HALF ? 0.06 : 0.012) * spr * spr;
     camera.position.x += (Math.random() - 0.5) * rough; camera.position.y += (Math.random() - 0.5) * rough;
     if (rear) camera.lookAt(player.x - fwd.x * 9, player.y + 1.0, player.z - fwd.z * 9);   // V25 : on regarde derrière
@@ -6982,6 +6982,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v95 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v96 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
