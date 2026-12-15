@@ -676,6 +676,10 @@ if (!save.v14) {
   save.v14 = true; save.settings.drive = 'real';
   if (save.inbox) save.inbox.unshift({id: 'v14', title: 'Nouveau : TurboVolt version 14', txt: 'Vraie physique de voiture (poids, pneus, dérapages, boîte 6 rapports), murs solides sur les pistes réalistes, peinture vernie et roues qui tournent sur tes voitures 3D, ciel réaliste, caméra plus vivante et nouveaux sons (turbo, pétarades, vent, rivaux). Frein à main : touche X, RB ou bouton DRIFT.', gift: {coins: 2000}, claimed: false});
 }
+if (!save.v95) {
+  save.v95 = true;
+  if (save.inbox) save.inbox.unshift({id: 'v95', title: 'Nouveau : TurboVolt version 95', txt: 'Encore plus fluide sur les PC avec carte graphique Intel : les grandes ombres sont coupées (l’ombre sous chaque voiture reste) et l’image démarre un peu moins fine.', gift: {coins: 100}, claimed: false});
+}
 if (!save.v94) {
   save.v94 = true;
   if (save.inbox) save.inbox.unshift({id: 'v94', title: 'Nouveau : TurboVolt version 94', txt: 'Plus fluide sur les PC avec carte graphique intégrée (Intel) et caméra qui ne passe plus sous le sol dans les creux : tu vois toujours ta voiture.', gift: {coins: 100}, claimed: false});
@@ -982,7 +986,7 @@ var WEAK_GPU = (() => { try { const c = document.createElement('canvas'), gl = c
 const renderer = new THREE.WebGLRenderer({antialias: !WEAK_GPU});   // V94 : sans anticrénelage sur carte intégrée (très coûteux pour elle)
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !WEAK_GPU || !!save.settings.shadows;   // V95 : carte intégrée : pas d'ombres projetées (l'ombre douce sous chaque voiture reste)
 renderer.shadowMap.type = WEAK_GPU ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;   // V94
 // lumière réaliste : couleurs justes des modèles 3D (sRGB) + rendu « cinéma » (ACES)
 try {
@@ -2867,7 +2871,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 94, gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 95, weak: WEAK_GPU ? 1 : 0, pr: +renderer.getPixelRatio().toFixed(2), gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -5595,7 +5599,7 @@ function act(a) {
 
 /* ---------- Réglages ---------- */
 // V47 : résolution automatique : si l'image saccade, le jeu baisse un peu la netteté pour rester fluide
-var dynPR = 9, fpsAcc = 0, fpsN = 0, fpsT = 0, fpsGood = 0;
+var dynPR = WEAK_GPU ? 0.85 : 9, fpsAcc = 0, fpsN = 0, fpsT = 0, fpsGood = 0;
 function basePR() { return Math.min(save.settings.hq ? Math.min(devicePixelRatio, 2) : 1, dynPR); }
 function adaptRes(rawDt) {
   if (document.hidden || state === 'pause') return;   // V87 : aussi dans les menus
@@ -6978,6 +6982,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v94 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v95 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
