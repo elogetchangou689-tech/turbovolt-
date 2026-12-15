@@ -110,6 +110,20 @@
   .go b{display:block;font-size:34px;font-style:italic;letter-spacing:2px}
   .go small{font-size:13px;opacity:.95}
   @keyframes pulse{50%{box-shadow:0 0 40px rgba(255,61,127,.95)}}
+  /* V100 : accueil façon Gran Turismo Sport : barre fine en haut, voiture en vitrine, rangée de cases en bas */
+  .hb{background:rgba(8,10,16,.82);border-bottom:1px solid rgba(255,255,255,.08);backdrop-filter:blur(6px)}
+  .logo{top:70px;left:28px;transform:none;font-size:22px;letter-spacing:6px;opacity:.9}
+  .carinfo{top:104px;bottom:auto;left:28px;transform:none;background:none;border:none;padding:0;min-width:0;text-align:left;justify-content:flex-start;align-items:flex-start;text-shadow:0 2px 10px rgba(0,0,0,.7)}
+  .carinfo .cname{font-size:40px;letter-spacing:1px}
+  .carinfo .csub{font-size:15px;max-width:42vw}
+  .carinfo .arr{font-size:46px;line-height:1;padding:0 4px}
+  .dock{position:absolute;left:0;right:0;bottom:0;display:flex;gap:6px;padding:12px 250px 14px 16px;overflow-x:auto;background:linear-gradient(0deg,rgba(6,8,14,.92),rgba(6,8,14,.55) 70%,rgba(6,8,14,0));scrollbar-width:none}
+  .dock::-webkit-scrollbar{display:none}
+  .dock .bl,.dock .side{display:contents}
+  .dock .tile{flex:0 0 auto;width:92px;padding:12px 0 10px;border-radius:6px;background:rgba(255,255,255,.07);border:none;border-bottom:3px solid transparent;font-size:24px;transition:background .15s,border-color .15s}
+  .dock .tile:hover,.dock .tile.pf{background:rgba(255,255,255,.16);border-bottom-color:#3df2ff}
+  .dock .tile span{font-size:11px;font-weight:700;letter-spacing:.3px;text-transform:uppercase}
+  .go{right:16px;bottom:14px;border-radius:8px;padding:14px 36px;animation:none;background:linear-gradient(135deg,#ff3d7f,#ff7a1a);box-shadow:0 6px 24px rgba(255,61,127,.45)}
   .rgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0}
   .rt{cursor:pointer;text-align:center;padding:6px 2px;border-radius:10px;background:rgba(255,255,255,.08);border:2px solid transparent;font-size:13px}
   .rt b{display:block;font-size:17px}
@@ -188,6 +202,8 @@
     .carinfo{bottom:74px;left:50%;transform:translateX(-50%);min-width:0;padding:5px 10px;gap:8px}
     .cname{font-size:17px}.csub{font-size:11px}.arr{font-size:28px}
     .go{bottom:10px;right:10px;padding:8px 18px}.go b{font-size:20px}.go small{font-size:10px}
+    .dock{padding:8px 130px 8px 8px;gap:4px}.dock .tile{width:56px;padding:6px 0;font-size:18px}.dock .tile span{font-size:8px}
+    .logo{display:none}.carinfo{top:56px;left:12px}.carinfo .cname{font-size:22px}.carinfo .csub{font-size:11px;max-width:60vw}.carinfo .arr{font-size:30px}
     .rgrid{grid-template-columns:repeat(5,1fr)}
     .lgrid{grid-template-columns:repeat(4,1fr)}
     .lvl{width:78px;font-size:11px;padding:5px}
@@ -675,6 +691,10 @@ if (!save.v15) {
 if (!save.v14) {
   save.v14 = true; save.settings.drive = 'real';
   if (save.inbox) save.inbox.unshift({id: 'v14', title: 'Nouveau : TurboVolt version 14', txt: 'Vraie physique de voiture (poids, pneus, dérapages, boîte 6 rapports), murs solides sur les pistes réalistes, peinture vernie et roues qui tournent sur tes voitures 3D, ciel réaliste, caméra plus vivante et nouveaux sons (turbo, pétarades, vent, rivaux). Frein à main : touche X, RB ou bouton DRIFT.', gift: {coins: 2000}, claimed: false});
+}
+if (!save.v100) {
+  save.v100 = true;
+  if (save.inbox) save.inbox.unshift({id: 'v100', title: 'Version 100 : nouvel écran d’accueil', txt: 'Ta voiture est exposée dans un garage-vitrine éclairé, façon Gran Turismo, avec une rangée de cases en bas de l’écran. Les menus sont aussi plus légers pour ton PC.', gift: {coins: 1000}, claimed: false});
 }
 if (!save.v97) {
   save.v97 = true;
@@ -2716,6 +2736,58 @@ const turntable = new THREE.Group();
   turntable.scale.set(1.18, 1, 1.18);   // V99 : plateau à la taille des voitures agrandies
   scene.add(turntable);
 }
+// V100 : ÉCRAN D'ACCUEIL FAÇON GRAN TURISMO : la voiture exposée dans un garage-vitrine éclairé
+// (la piste est cachée dans les menus : plus beau et beaucoup plus léger pour la carte graphique)
+const showroom = new THREE.Group(); showroom.visible = false;
+const showLogoAnchor = new THREE.Group(); showroom.add(showLogoAnchor);
+{
+  const R = 17, H = 8.5;
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(R + 0.5, 64), new THREE.MeshStandardMaterial({color: 0x15171d, metalness: 0.55, roughness: 0.28}));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = -0.06; floor.receiveShadow = true; showroom.add(floor);
+  // dalles claires au sol (grandes lignes du garage)
+  const lineM = new THREE.MeshBasicMaterial({color: 0x2c3140});
+  for (let k = -3; k <= 3; k++) { const l = new THREE.Mesh(new THREE.PlaneGeometry(0.06, R * 1.8), lineM); l.rotation.x = -Math.PI / 2; l.position.set(k * 4.2, -0.05, 0); showroom.add(l); }
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H, 64, 1, true), new THREE.MeshStandardMaterial({color: 0x23262f, roughness: 0.85, metalness: 0.1, side: THREE.BackSide}));
+  wall.position.y = H / 2 - 0.06; showroom.add(wall);
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.05, R - 0.05, 0.5, 64, 1, true), new THREE.MeshBasicMaterial({color: 0x0c0d12, side: THREE.BackSide}));
+  plinth.position.y = 0.19; showroom.add(plinth);
+  const ceil = new THREE.Mesh(new THREE.CircleGeometry(R, 64), new THREE.MeshBasicMaterial({color: 0x0d0f14}));
+  ceil.rotation.x = Math.PI / 2; ceil.position.y = H - 0.06; showroom.add(ceil);
+  // bandes lumineuses verticales sur les murs, néons au plafond
+  const stripM = new THREE.MeshBasicMaterial({color: 0xdff4ff}), stripC = new THREE.MeshBasicMaterial({color: 0x3df2ff});
+  for (let k = 0; k < 16; k++) {
+    const a = k / 16 * Math.PI * 2, s = new THREE.Mesh(new THREE.PlaneGeometry(0.22, H - 2.2), k % 4 === 0 ? stripC : stripM);
+    s.position.set(Math.sin(a) * (R - 0.08), H / 2 + 0.3, Math.cos(a) * (R - 0.08)); s.rotation.y = a + Math.PI; showroom.add(s);
+  }
+  for (const [r, t] of [[7.5, 0.09], [4.6, 0.07], [10.5, 0.05]]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, t, 8, 96), new THREE.MeshBasicMaterial({color: 0xf4fbff}));
+    ring.rotation.x = Math.PI / 2; ring.position.y = H - 0.35; showroom.add(ring);
+  }
+  // liseré néon au pied des murs
+  const base = new THREE.Mesh(new THREE.TorusGeometry(R - 0.1, 0.04, 6, 128), new THREE.MeshBasicMaterial({color: 0xff3d7f}));
+  base.rotation.x = Math.PI / 2; base.position.y = 0.46; showroom.add(base);
+  // grand logo TURBOVOLT lumineux sur le mur du fond
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 192;
+  const cx = cv.getContext('2d'); const gr = cx.createLinearGradient(0, 0, 1024, 0); gr.addColorStop(0, '#3df2ff'); gr.addColorStop(1, '#ff3d7f');
+  cx.font = 'italic 900 150px Arial'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.shadowColor = 'rgba(61,242,255,.7)'; cx.shadowBlur = 24;
+  cx.fillStyle = gr; cx.fillText('TURBOVOLT', 512, 100);
+  const logo = new THREE.Mesh(new THREE.PlaneGeometry(11, 2.06), new THREE.MeshBasicMaterial({map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false}));
+  logo.position.set(0, 5.2, 0); showLogoAnchor.add(logo);
+  showroom.traverse(o => { if (o.isMesh) o.castShadow = false; });
+  scene.add(showroom);
+}
+var showOn = false;
+function showroomSync(on, c, camPos) {
+  if (on !== showOn) {
+    showOn = on; showroom.visible = on; levelGroup.visible = !on; realGroup.visible = !on;
+    ais.forEach(a => { if (a.model && a.model.group) a.model.group.visible = !on; });
+  }
+  if (!on) return;
+  showroom.position.set(c.x, c.y - 0.1, c.z);
+  // le logo se place sur le mur en face de la caméra, derrière la voiture
+  const dx = c.x - camPos.x, dz = c.z - camPos.z, d = Math.hypot(dx, dz) || 1, a = Math.atan2(dx, dz);
+  showLogoAnchor.position.set(dx / d * 16.8, 0, dz / d * 16.8); showLogoAnchor.rotation.y = a + Math.PI;
+}
 function updateLineup(dt) {
   const show = MENU_STATES.includes(state);
   lineupT += dt; waveT = Math.max(0, waveT - dt);
@@ -2876,7 +2948,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 99, weak: WEAK_GPU ? 1 : 0, pr: +renderer.getPixelRatio().toFixed(2), gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 100, weak: WEAK_GPU ? 1 : 0, pr: +renderer.getPixelRatio().toFixed(2), gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -4722,8 +4794,10 @@ function updateCamera(dt) {
       camera.lookAt(c.x + t.x * 0.8 - r.x * 1.6, c.y + 0.6, c.z + t.z * 0.8 - r.z * 1.6);
     }
     camera.fov = innerWidth < innerHeight ? 70 : 50; camera.updateProjectionMatrix(); camInit = false;
+    showroomSync(true, c, camera.position);
     return;
   }
+  showroomSync(false);
   turntable.visible = false;
   const g = player.model.group;
   if (view === 4) {                                                // V29 : depuis le siège passager, on regarde la pilote conduire
@@ -5066,6 +5140,7 @@ function renderHome() {
       <div class="csub">${modelName(ci) ? '<b>' + esc(modelName(ci)) + '</b> · ' : ''}${kmh} km/h · ${car.desc}${own ? ` · État <b style="color:${condColor(st.cond)}">${st.cond} %</b>` : ''}</div>${carAction}</div>
     <span class="arr" data-act="car:${nextCar(1)}">›</span>
   </div>
+  <div class="dock">
   <div class="bl">
     <div class="tile" data-act="upgrade">🔧<span>Améliorer</span></div>
     <div class="tile" data-act="custom">🎨<span>Personnaliser</span></div>
@@ -5085,6 +5160,7 @@ function renderHome() {
     <div class="tile" data-act="photo">📷<span>Photo</span></div>
     <div class="tile" data-act="duo">👥<span>2 joueurs : ${save.settings.duo ? 'OUI' : 'NON'}</span></div>
     <div class="tile" data-act="netduo">🏎️<span>À 2 en ligne</span></div>
+  </div>
   </div>
   <div class="go" data-act="career"><b>COURSE</b><small>${lg.name} · ${L.name}${L.real ? ' · ' + REAL_TRACKS[L.real.id].name : ''}</small></div>`;
 }
@@ -6647,7 +6723,7 @@ function duoHud() {
 let lodT = 0;
 function aiLod(dt) {
   if ((lodT -= dt) > 0) return; lodT = 0.2;
-  if (!['race', 'count'].includes(state)) { ais.forEach(a => { if (a.model && a.model.group) a.model.group.visible = true; }); return; }
+  if (!['race', 'count'].includes(state)) { ais.forEach(a => { if (a.model && a.model.group) a.model.group.visible = !showOn; }); return; }
   const cp = camera.position;
   ais.forEach(a => {
     const g = a.model && a.model.group; if (!g) return;
@@ -6989,6 +7065,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v99 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v100 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
