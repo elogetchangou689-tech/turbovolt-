@@ -676,6 +676,10 @@ if (!save.v14) {
   save.v14 = true; save.settings.drive = 'real';
   if (save.inbox) save.inbox.unshift({id: 'v14', title: 'Nouveau : TurboVolt version 14', txt: 'Vraie physique de voiture (poids, pneus, dérapages, boîte 6 rapports), murs solides sur les pistes réalistes, peinture vernie et roues qui tournent sur tes voitures 3D, ciel réaliste, caméra plus vivante et nouveaux sons (turbo, pétarades, vent, rivaux). Frein à main : touche X, RB ou bouton DRIFT.', gift: {coins: 2000}, claimed: false});
 }
+if (!save.v92) {
+  save.v92 = true;
+  if (save.inbox) save.inbox.unshift({id: 'v92', title: '2 joueurs plus fluide', txt: 'L’écran coupé en deux demande beaucoup moins de travail au PC : moins de décor au loin, ombres et résolution allégées.', gift: {coins: 100}, claimed: false});
+}
 if (!save.v91) {
   save.v91 = true;
   if (save.inbox) save.inbox.unshift({id: 'v91', title: '2 joueurs : écran coupé en deux', txt: 'Comme dans les jeux de course à deux : le joueur 1 en haut, le joueur 2 en bas, chacun suit sa voiture même s’il y a 100 mètres d’écart ou plus.', gift: {coins: 100}, claimed: false});
@@ -2849,7 +2853,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 91, gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 92, gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -6450,17 +6454,26 @@ function updateCam2(dt) {
   if (cam2.userData.init) cam2.position.lerp(cam2W, 1 - Math.exp(-13 * dt)); else { cam2.position.copy(cam2W); cam2.userData.init = true; }
   cam2.lookAt(a.x + fx * 5, y + 1, a.z + fz * 5);
 }
+let duoTick = 0;
 function renderDuo(dt) {
   updateCam2(dt);
+  // V92 : écran coupé plus léger : on ne dessine pas plus loin que le brouillard, ombres une image sur deux, résolution max 1
+  if (basePR() > 1) { dynPR = 1; renderer.setPixelRatio(basePR()); renderer.setSize(innerWidth, innerHeight); }
+  const fg = scene.fog, fn = fg ? fg.near : 0, ff = fg ? fg.far : 0, far = Math.min(600, ff || 600);
+  if (fg) { fg.near = Math.min(fn, far * 0.4); fg.far = far; }
+  camera.far = far; cam2.far = far; skyDome.scale.setScalar(far * 0.95 / 3200);
   const W = innerWidth, H = innerHeight, h1 = Math.floor(H / 2), h2 = H - h1;
   renderer.setScissorTest(true);
   camera.aspect = W / h1; camera.updateProjectionMatrix();
+  renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = (duoTick++ & 1) === 0;
   renderer.setViewport(0, h2, W, h1); renderer.setScissor(0, h2, W, h1); renderer.render(scene, camera);
-  renderer.shadowMap.autoUpdate = false;                                   // ombres calculées une seule fois pour les deux écrans
+  renderer.shadowMap.needsUpdate = false;                                   // ombres calculées une seule fois pour les deux écrans
   cam2.aspect = W / h2; cam2.fov = 62; cam2.updateProjectionMatrix();
   skyDome.position.copy(cam2.position);
   renderer.setViewport(0, 0, W, h2); renderer.setScissor(0, 0, W, h2); renderer.render(scene, cam2);
   renderer.shadowMap.autoUpdate = true; renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
+  if (fg) { fg.near = fn; fg.far = ff; }
+  camera.far = 4000; skyDome.scale.setScalar(1);
   camera.aspect = W / H; camera.updateProjectionMatrix(); skyDome.position.copy(camera.position);
 }
 function duoHud() {
@@ -6485,7 +6498,7 @@ function aiLod(dt) {
     const g = a.model && a.model.group; if (!g) return;
     let d = Math.hypot(g.position.x - cp.x, g.position.z - cp.z);
     if (duoLive && ais[0] && ais[0].x !== undefined) d = Math.min(d, Math.hypot(g.position.x - ais[0].x, g.position.z - ais[0].z));   // V89 : visibles aussi pour J2
-    g.visible = d < 320;
+    g.visible = d < (duoLive ? 200 : 320);   // V92 : en 2 joueurs, rivaux lointains cachés plus tôt
     const sh = d < 70;
     if (g.userData.lodSh !== sh) {
       g.userData.lodSh = sh;
@@ -6818,6 +6831,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v91 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v92 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
