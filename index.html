@@ -676,9 +676,13 @@ if (!save.v14) {
   save.v14 = true; save.settings.drive = 'real';
   if (save.inbox) save.inbox.unshift({id: 'v14', title: 'Nouveau : TurboVolt version 14', txt: 'Vraie physique de voiture (poids, pneus, dérapages, boîte 6 rapports), murs solides sur les pistes réalistes, peinture vernie et roues qui tournent sur tes voitures 3D, ciel réaliste, caméra plus vivante et nouveaux sons (turbo, pétarades, vent, rivaux). Frein à main : touche X, RB ou bouton DRIFT.', gift: {coins: 2000}, claimed: false});
 }
+if (!save.v90) {
+  save.v90 = true;
+  if (save.inbox) save.inbox.unshift({id: 'v90', title: 'Nouveau : 2 joueurs sur une seule image', txt: 'En mode 2 joueurs, plus d’écran coupé : une seule caméra montre les deux voitures et recule quand vous vous éloignez. Si un joueur est trop loin derrière, il revient juste derrière l’autre.', gift: {coins: 100}, claimed: false});
+}
 if (!save.v89) {
   save.v89 = true;
-  if (save.inbox) save.inbox.unshift({id: 'v89', title: 'Nouveau : mode 2 joueurs', txt: 'Joue à deux sur le même écran avec deux manettes, comme au foot ! Active « 2 joueurs » dans le menu, branche la 2e manette : le joueur 2 conduit en bas de l’écran (R2 accélère, L2 freine, rond = drift).', gift: {coins: 200}, claimed: false});
+  if (save.inbox) save.inbox.unshift({id: 'v89', title: 'Nouveau : mode 2 joueurs', txt: 'Joue à deux sur le même écran avec deux manettes, comme au foot ! Active « 2 joueurs » dans le menu, branche la 2e manette : les deux voitures sont sur la même image (R2 accélère, L2 freine, rond = drift).', gift: {coins: 200}, claimed: false});
 }
 if (!save.v87) {
   save.v87 = true;
@@ -2841,7 +2845,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 89, gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 90, gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -6352,7 +6356,7 @@ $('box').addEventListener('input', e => {
 function extraAct(k, v) {
   switch (k) {
     case 'duo': save.settings.duo = !save.settings.duo; persist();
-      toast(save.settings.duo ? '👥 2 joueurs activé : branche une 2e manette et appuie sur une de ses touches. Le joueur 2 conduit la 1re voiture rivale, en bas de l’écran.' : '2 joueurs désactivé.');
+      toast(save.settings.duo ? '👥 2 joueurs activé : branche une 2e manette et appuie sur une de ses touches. Le joueur 2 conduit la 1re voiture rivale, sur la même image que toi.' : '2 joueurs désactivé.');
       renderBox(); return true;
     case 'police': if (!canRace()) { toast('Plus d\'énergie : attends un peu ou regarde une pub.'); return true; } startPolice(); return true;
     case 'glow': {
@@ -6422,8 +6426,7 @@ function drawMap() {
 }
 
 // V89 : MODE 2 JOUEURS (écran partagé) : la 2e manette conduit la voiture du 1er rival, en bas de l'écran
-var duoLive = false, cam2Yaw = null;
-const cam2 = new THREE.PerspectiveCamera(64, 1, 0.05, 4000), cam2W = new THREE.Vector3();
+var duoLive = false;
 function p2Pad() { const pads = navigator.getGamepads ? navigator.getGamepads() : []; let n = 0; for (const p of pads) if (p && p.connected) { if (n++ === 1) return p; } return null; }
 function p2Input() {
   const gp = p2Pad(), o = {steer: 0, gas: 0, brake: 0, hand: false}; if (!gp) return o;
@@ -6433,32 +6436,50 @@ function p2Input() {
   o.brake = Math.max(b(6).value || (b(6).pressed ? 1 : 0), b(2).pressed ? 1 : 0);
   o.hand = b(1).pressed; return o;
 }
-function updateCam2(dt) {
-  const a = ais[0]; if (!a || a.x === undefined) return;
-  cam2Yaw = cam2Yaw === null ? a.h : cam2Yaw + wrapA(a.h - cam2Yaw) * (1 - Math.exp(-10 * dt));
-  const fx = Math.sin(cam2Yaw), fz = Math.cos(cam2Yaw), y = a.y || 0;
-  cam2W.set(a.x - fx * 6.6, y + 2.6, a.z - fz * 6.6);
-  if (cam2.userData.init) cam2.position.lerp(cam2W, 1 - Math.exp(-13 * dt)); else { cam2.position.copy(cam2W); cam2.userData.init = true; }
-  cam2.lookAt(a.x + fx * 5, y + 1, a.z + fz * 5);
+// V90 : UNE SEULE IMAGE pour les deux joueurs (comme un jeu de foot) : la caméra suit le milieu des deux voitures
+// et recule / monte quand elles s'éloignent. Si l'une est trop loin derrière, elle revient juste derrière l'autre.
+let duoYaw = null, duoInit = false;
+const duoPos = new THREE.Vector3(), duoWant = new THREE.Vector3(), duoLook = new THREE.Vector3();
+function duoCatchUp() {
+  if (state !== 'race' || player.finished) return;
+  const a = ais[0]; if (!a || a.done || a.x === undefined) return;
+  const d = Math.hypot(a.x - player.x, a.z - player.z);
+  if (d < 75) return;
+  const pP = (player.lap - 1) * N + player.idx, pA = progOf(a), back = Math.max(2, Math.round(12 / SEG));
+  if (pA > pP) {                                                   // J1 est en retard : il revient derrière J2
+    const abs = Math.max(0, Math.floor(pA) - back), i = abs % N, lap = Math.floor(abs / N) + 1;
+    placePlayer(i, Math.max(-HALF + 2, Math.min(HALF - 2, (a.s || 0) > 0 ? (a.s || 0) - 3.5 : (a.s || 0) + 3.5)), true);
+    player.lap = lap; player.lastIdx = i; player.cps = [i >= N * 0.20, i >= N * 0.45, i >= N * 0.70];
+    player.speed = player.simV = Math.max(0, a.speed * 0.8); if (player.sim) player.sim.vx = player.speed;
+    if (player.model) syncPlayerMesh(0, 0);
+  } else {                                                         // J2 est en retard : il revient derrière J1
+    const abs = Math.max(0, Math.floor(pP) - back);
+    a.lap = Math.floor(abs / N) + 1; a.prog = abs % N; a.speed = Math.max(0, player.speed * 0.8);
+    positionAI(a);
+  }
+  toast('↩️ Trop loin : retour juste derrière l’autre joueur');
 }
-function renderDuo(dt) {
-  updateCam2(dt);
-  const W = innerWidth, H = innerHeight, h1 = Math.floor(H / 2), h2 = H - h1;
-  renderer.setScissorTest(true);
-  camera.aspect = W / h1; camera.updateProjectionMatrix();
-  renderer.setViewport(0, h2, W, h1); renderer.setScissor(0, h2, W, h1); renderer.render(scene, camera);
-  renderer.shadowMap.autoUpdate = false;                                   // ombres calculées une seule fois pour les deux écrans
-  cam2.aspect = W / h2; cam2.fov = 62; cam2.updateProjectionMatrix();
-  skyDome.position.copy(cam2.position);
-  renderer.setViewport(0, 0, W, h2); renderer.setScissor(0, 0, W, h2); renderer.render(scene, cam2);
-  renderer.shadowMap.autoUpdate = true; renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H);
-  camera.aspect = W / H; camera.updateProjectionMatrix(); skyDome.position.copy(camera.position);
+function duoCam(dt) {
+  const a = ais[0]; if (!a || a.x === undefined) return;
+  const mx = (player.x + a.x) / 2, mz = (player.z + a.z) / 2, my = ((player.y || 0) + (a.y || 0)) / 2;
+  const d = Math.hypot(a.x - player.x, a.z - player.z);
+  const hd = Math.atan2(Math.sin(player.h) + Math.sin(a.h), Math.cos(player.h) + Math.cos(a.h));
+  duoYaw = duoYaw === null || !duoInit ? hd : duoYaw + wrapA(hd - duoYaw) * (1 - Math.exp(-4 * dt));
+  const fx = Math.sin(duoYaw), fz = Math.cos(duoYaw);
+  const back = Math.min(60, 9 + d * 0.65), up = Math.min(48, 4.5 + d * 0.55);
+  duoWant.set(mx - fx * back, my + up, mz - fz * back);
+  if (duoInit) duoPos.lerp(duoWant, 1 - Math.exp(-5 * dt)); else { duoPos.copy(duoWant); duoInit = true; }
+  camera.position.copy(duoPos);
+  duoLook.set(mx + fx * 4, my + 1, mz + fz * 4);
+  camera.lookAt(duoLook);
+  camera.fov = 62; camera.updateProjectionMatrix(); skyDome.position.copy(camera.position);
+  sun.position.set(mx + sunOffset[0], my + sunOffset[1], mz + sunOffset[2]); sun.target.position.set(mx, my, mz);   // ombres autour des deux voitures
 }
 function duoHud() {
   let el = document.getElementById('p2hud');
   const on = duoLive && (state === 'race' || state === 'count' || state === 'done');
   if (!el) { if (!on) return; el = document.createElement('div'); el.id = 'p2hud';
-    el.style.cssText = 'position:fixed;left:0;right:0;top:50%;border-top:3px solid #06070d;padding:6px 12px;font:800 20px Arial;color:#fff;text-shadow:0 2px 4px #000;z-index:40;pointer-events:none';
+    el.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);padding:6px 14px;border-radius:16px;background:rgba(0,0,0,.45);font:800 18px Arial;color:#ffc400;text-shadow:0 2px 4px #000;z-index:40;pointer-events:none;white-space:nowrap';
     document.body.appendChild(el); }
   el.style.display = on ? 'block' : 'none'; if (!on) return;
   const a = ais[0], pa = progOf(a);
@@ -6524,8 +6545,8 @@ function loop() {
   }
   skyDome.position.copy(camera.position);
   const menuNow = performance.now();
-  if (duoLive && (state === 'race' || state === 'count' || state === 'done')) renderDuo(dt);
-  else if (state === 'race' || state === 'count' || state === 'done' || menuNow - (loop.lastR || 0) > 32) { loop.lastR = menuNow; renderer.render(scene, camera); }
+  if (duoLive && (state === 'race' || state === 'count' || state === 'done')) { duoCatchUp(); duoCam(dt); } else duoInit = false;
+  if (state === 'race' || state === 'count' || state === 'done' || menuNow - (loop.lastR || 0) > 32) { loop.lastR = menuNow; renderer.render(scene, camera); }
   duoHud();   // V87 : menus à 30 img/s
   drawRecFrame();
   drawSpeedFx(dt);
@@ -6809,6 +6830,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v89 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v90 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
