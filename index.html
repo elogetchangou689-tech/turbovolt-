@@ -1763,6 +1763,7 @@ function showReal(id) {
   if (rt.keepGround) { ground.position.y = rt.oy - 0.3; groundMat.color.set(0x5a5d63); }   // V101 : sol de ville sous Chicago
   levelGroup.children.forEach(c => { c.visible = !!c.userData.keep; });
   skyDome.visible = !sc.userData.sky;
+  warmShaders();
   // V14 : tout le décor à hauteur de voiture devient solide (calculé une fois par piste)
   obCells = null; gdCells = null;
   if (sc.userData.ob) { obCells = sc.userData.ob; gdCells = sc.userData.gd || null; obApplyWalls(); }
@@ -2983,7 +2984,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 101, weak: WEAK_GPU ? 1 : 0, pr: +renderer.getPixelRatio().toFixed(2), gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 103, weak: WEAK_GPU ? 1 : 0, pr: +renderer.getPixelRatio().toFixed(2), gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -3021,10 +3022,13 @@ function startRace() {
   if (save.settings.music > 0) musicPlay();
 }
 let raceStats = {over: 0, dist: 0, turbo: 0, hits: 0, lastPlace: 4};
+// V102 : on prépare les effets graphiques de la piste dès le menu (avant, ils se préparaient au départ de la course → saccade)
+function warmShaders() { clearTimeout(warmShaders.t); warmShaders.t = setTimeout(() => { try { scene.updateMatrixWorld(true); renderer.compile(scene, camera); } catch (e) {} }, 60); }
 function selectRace(l, r) {
   save.league = l; save.race = r; persist();
   curRace = makeRace(l, r);
   buildLevel(); buildRivals(); resetAll(); camInit = false;
+  warmShaders();
 }
 let pausedFrom = 'race';
 function pauseGame() { if (state !== 'race' && state !== 'count') return; pausedFrom = state; state = 'pause'; renderBox(); }
@@ -3930,7 +3934,83 @@ try { indexedDB.deleteDatabase('turbovolt-cache'); } catch (e) {}
 function obDb(cb) { try { const r = indexedDB.open('turbovolt-cache', 1); r.onupgradeneeded = () => { try { r.result.createObjectStore('ob'); } catch (e) {} }; r.onsuccess = () => cb(r.result); r.onerror = () => cb(null); r.onblocked = () => cb(null); } catch (e) { cb(null); } }
 function obCacheGet(key, cb0) { let fired = false; const cb = v => { if (!fired) { fired = true; cb0(v); } }; setTimeout(() => cb(null), 1200); obDb(db => { if (!db) return cb(null); try { const q = db.transaction('ob').objectStore('ob').get(OB_DB_VER + ':' + key); q.onsuccess = () => cb(q.result || null); q.onerror = () => cb(null); } catch (e) { cb(null); } }); }
 function obCachePut(key, val) { obDb(db => { if (!db) return; try { db.transaction('ob', 'readwrite').objectStore('ob').put(val, OB_DB_VER + ':' + key); } catch (e) {} }); }
+/* V102 · LES MURS SE CALCULENT EN ARRIÈRE-PLAN (Web Worker)
+   Avant, ce gros calcul tournait dans le jeu lui-même : au début de chaque course sur une vraie piste,
+   certaines grandes faces du décor figeaient l'image jusqu'à 2 secondes (« ça gratte au départ »).
+   Maintenant un second processeur du navigateur s'en charge : l'image reste fluide pendant le calcul. */
+let obWorker = null, obWorkerTok = 0;
+function obWorkerSrc() {
+  return [
+    'const OB_CELL = ' + OB_CELL + ', OB_LO = ' + OB_LO + ', OB_HI = ' + OB_HI + ';',
+    'let P, T, R, N, SEG, grid, obNearSet = null, obGround = null;',
+    'const obKey = ' + obKey.toString() + ';',
+    'const obDy = ' + obDy.toString() + ';',
+    'const obK5 = ' + obK5.toString() + ';',
+    obAdd.toString(), obNearest.toString(), obTri.toString(), obGroundTri.toString(), obNear.toString(), gdAdd.toString(),
+    'onmessage = e => { const d = e.data;',
+    '  if (d.type === "init") { P = d.P; T = d.T; R = d.R; N = d.N; SEG = d.SEG; grid = d.grid; obNear(d.reach); self.cells = new Map(); obGround = d.ground ? new Map() : null; self.reach = d.reach; return; }',
+    '  if (d.type === "mesh") { const pos = d.pos, idx = d.idx, n = idx ? idx.length : pos.length / 3;',
+    '    for (let t = 0; t + 2 < n; t += 3) { const a = 3 * (idx ? idx[t] : t), b = 3 * (idx ? idx[t + 1] : t + 1), c = 3 * (idx ? idx[t + 2] : t + 2);',
+    '      obTri(pos[a], pos[a + 1], pos[a + 2], pos[b], pos[b + 1], pos[b + 2], pos[c], pos[c + 1], pos[c + 2], self.cells, self.reach); } return; }',
+    '  if (d.type === "end") { const ce = new Float64Array(self.cells.size * 3); let k = 0; for (const [key, v] of self.cells) { ce[k++] = key; ce[k++] = v[0]; ce[k++] = v[1]; }',
+    '    let gd = null; if (obGround && obGround.size) { const a = []; for (const [key, v] of obGround) { if (typeof v === "number") a.push(key, 1, v); else { a.push(key, v.length); for (const y of v) a.push(y); } } gd = new Float64Array(a); }',
+    '    postMessage({ce, gd}, gd ? [ce.buffer, gd.buffer] : [ce.buffer]); }',
+    '};'
+  ].join('\n');
+}
 function obBuildAsync(root, reach, done) {
+  let w = null;
+  try {
+    if (!window.Worker || !window.Blob) throw 0;
+    if (obWorker) { obWorker.terminate(); obWorker = null; }
+    w = obWorker = new Worker(URL.createObjectURL(new Blob([obWorkerSrc()], {type: 'text/javascript'})));
+  } catch (e) { w = null; }
+  if (!w) return obBuildAsyncMain(root, reach, done);
+  const tok = ++obWorkerTok;
+  obBuilding = true; if (!obBuildT0) obBuildT0 = performance.now();
+  const v3 = a => a.map(p => ({x: p.x, y: p.y, z: p.z}));
+  let fellBack = false;
+  const fallback = () => { if (fellBack || tok !== obWorkerTok) return; fellBack = true; try { w.terminate(); } catch (e) {} obWorker = null; obBuildAsyncMain(root, reach, done); };
+  w.onerror = fallback;
+  w.onmessage = e => {
+    if (tok !== obWorkerTok) return;
+    const {ce, gd} = e.data, cells = new Map();
+    for (let k = 0; k < ce.length; k += 3) cells.set(ce[k], [ce[k + 1], ce[k + 2]]);
+    let g = null;
+    if (gd) { g = new Map(); for (let k = 0; k < gd.length;) { const key = gd[k], n = gd[k + 1]; g.set(key, n === 1 ? gd[k + 2] : Array.from(gd.subarray(k + 2, k + 2 + n))); k += 2 + n; } }
+    w.terminate(); if (obWorker === w) obWorker = null;
+    obBuilding = false;
+    done(cells, g && g.size ? g : null);
+  };
+  w.postMessage({type: 'init', P: v3(P), T: v3(T), R: v3(R), N, SEG, grid, reach, ground: typeof gdAdd === 'function'});
+  root.updateMatrixWorld(true);
+  const list = [];
+  root.traverse(o => {
+    if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    if (mats.every(m => !m || /sky|cloud|ciel/i.test(m.name || '') || (m.transparent && m.opacity < 0.25) || m.visible === false)) return;
+    if (/sky|cloud|ciel|shadow|decal|line/i.test(o.name || '') && !/wall|mur|barrier|fence|rail/i.test(o.name || '')) return;
+    if (mats.every(m => m && /grass_set|F_grass|bush|flower|plant|foliage|leaves|leaf/i.test(m.name || ''))) return;
+    list.push(o);
+  });
+  // on envoie les faces du décor par petits paquets (quelques ms par image) pour ne pas gêner l'affichage
+  let mi = 0; const V = new THREE.Vector3();
+  const send = () => {
+    if (tok !== obWorkerTok || fellBack) return;
+    const t0 = performance.now();
+    try {
+      while (mi < list.length && performance.now() - t0 < 4) {
+        const o = list[mi++], pa = o.geometry.attributes.position, mw = o.matrixWorld, pos = new Float32Array(pa.count * 3);
+        for (let i = 0; i < pa.count; i++) { V.fromBufferAttribute(pa, i).applyMatrix4(mw); pos[3 * i] = V.x; pos[3 * i + 1] = V.y; pos[3 * i + 2] = V.z; }
+        const ix = o.geometry.index ? new Uint32Array(o.geometry.index.array) : null;
+        w.postMessage({type: 'mesh', pos, idx: ix}, ix ? [pos.buffer, ix.buffer] : [pos.buffer]);
+      }
+    } catch (e) { fallback(); return; }
+    if (mi < list.length) requestAnimationFrame(send); else w.postMessage({type: 'end'});
+  };
+  send();
+}
+function obBuildAsyncMain(root, reach, done) {
   const cells = new Map();
   obGround = typeof gdAdd === 'function' ? new Map() : null;
   obNear(reach);
@@ -7119,6 +7199,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v102 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v103 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
