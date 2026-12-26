@@ -2984,7 +2984,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 104, weak: WEAK_GPU ? 1 : 0, pr: +renderer.getPixelRatio().toFixed(2), gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 105, weak: WEAK_GPU ? 1 : 0, pr: +renderer.getPixelRatio().toFixed(2), gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -4131,6 +4131,18 @@ function obApplyWalls() {
    le jeu pose maintenant une vraie barrière visible (rouge et blanche) à l'endroit exact de la limite.
    Tu vois donc toujours le mur que tu touches. */
 let edgeBars = null;
+// V105 : la barrière ne doit jamais se poser sur la route (épingles, croisements, routes qui se longent)
+function onOtherRoad(i, x, z) {
+  const thr = HALF + CURB + 2, cx = Math.floor(x / 25), cz = Math.floor(z / 25), r = Math.ceil(thr / 25);
+  for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
+    const l = grid.get((cx + a) + ',' + (cz + b)); if (!l) continue;
+    for (const j of l) {
+      let d = Math.abs(j - i); d = Math.min(d, N - d); if (d < 12) continue;
+      if ((P[j].x - x) ** 2 + (P[j].z - z) ** 2 < thr * thr) return true;
+    }
+  }
+  return false;
+}
 function buildEdgeBarriers() {
   if (edgeBars) { if (edgeBars.parent) edgeBars.parent.remove(edgeBars); edgeBars.traverse(o => { if (o.geometry) o.geometry.dispose(); }); edgeBars = null; }
   if (!obCells || !realShown || N < 4) return;
@@ -4144,9 +4156,10 @@ function buildEdgeBarriers() {
         if (obHas(Math.floor(x / OB_CELL), Math.floor(z / OB_CELL), P[i].y)) seen = true;
       }
       inv[i] = seen ? 0 : 1;
+      if (inv[i] && onOtherRoad(i, P[i].x + R[i].x * (W[i] + 0.1) * sg, P[i].z + R[i].z * (W[i] + 0.1) * sg)) inv[i] = 2;   // sur une autre partie de la route : pas de barrière
     }
     const on = new Uint8Array(N);                                   // on élargit un peu pour ne pas laisser de trous
-    for (let i = 0; i < N; i++) if (inv[i]) for (let k = -2; k <= 2; k++) on[(i + k + N) % N] = 1;
+    for (let i = 0; i < N; i++) if (inv[i] === 1) for (let k = -2; k <= 2; k++) { const j = (i + k + N) % N; if (inv[j] !== 2) on[j] = 1; }
     const pos = [], col = [], idx = [];
     let vi = 0;
     const vert = i => {
@@ -7247,6 +7260,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v104 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v105 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
