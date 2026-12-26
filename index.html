@@ -1772,14 +1772,37 @@ function showReal(id) {
     const use = (ob, gd) => { sc.userData.ob = ob; sc.userData.gd = gd; if (realShown === id) { obCells = ob; gdCells = gd || null; obApplyWalls(); } };
     obBuilding = true; obBuildT0 = performance.now();
     // V74 : plus de copie dans le navigateur : relire / écrire ces grosses tables figeait le jeu plusieurs secondes en pleine course
-    try { obBuildAsync(sc, 31, (ob, gd) => use(ob, gd)); }
-    catch (e) { obBuilding = false; sc.userData.ob = new Map(); }
+    // V106 : les murs de chaque vraie piste sont calculés à l'avance (dossier assets/walls) : ils arrivent tout de suite.
+    // Avant, sur un ordinateur portable, ce calcul pouvait durer plus d'une course : pendant ce temps,
+    // des murs invisibles restaient au bord de la route.
+    loadWalls(id, ck).then(r => {
+      if (r) { obBuilding = false; use(r.ob, r.gd); return; }
+      try { obBuildAsync(sc, 31, (ob, gd) => use(ob, gd)); }
+      catch (e) { obBuilding = false; sc.userData.ob = new Map(); }
+    });
   }
   if (false) setTimeout(() => {
     if (realShown !== id) return;
     try { sc.updateMatrixWorld(true); sc.userData.ob = obBuild(sc, 31); /* V41-42 : les barrières jusqu'à 31 m de la route deviennent solides */ sc.userData.gd = obBuild.ground && obBuild.ground.size ? obBuild.ground : null; } catch (e) { sc.userData.ob = new Map(); }
     if (realShown === id) { obCells = sc.userData.ob; gdCells = sc.userData.gd || null; obApplyWalls(); }
   }, 30);
+}
+function loadWalls(id, ck) {
+  if (!/^(korea|japan|shanghai|chicago)$/.test(id)) return Promise.resolve(null);
+  return assetBuf('assets/walls/' + id + '.bin.gz').then(gunzipBuf).then(buf => {
+    const dv = new DataView(buf), hl = dv.getUint32(0, true);
+    if (new TextDecoder().decode(new Uint8Array(buf, 4, hl)) !== ck) return null;   // piste différente : on recalcule
+    let o = 4 + hl;
+    const n = dv.getUint32(o, true), ob = new Map(); o += 4;
+    for (let k = 0; k < n; k++, o += 12) ob.set(dv.getUint32(o, true) * 80000 + dv.getUint32(o + 4, true), [dv.getInt16(o + 8, true) / 100, dv.getInt16(o + 10, true) / 100]);
+    const m = dv.getUint32(o, true), gd = new Map(); o += 4;
+    for (let k = 0; k < m; k++) {
+      const key = dv.getUint32(o, true) * 80000 + dv.getUint32(o + 4, true), c = dv.getUint8(o + 8); o += 9;
+      if (c === 1) { gd.set(key, dv.getInt16(o, true) / 100); o += 2; }
+      else { const a = []; for (let j = 0; j < c; j++, o += 2) a.push(dv.getInt16(o, true) / 100); gd.set(key, a); }
+    }
+    return {ob, gd: gd.size ? gd : null};
+  }).catch(() => null);
 }
 // Ordre : déjà décodée → intégrée au jeu → installée par le joueur → téléchargée depuis le serveur (jeu en ligne)
 const realBusy = {};
@@ -2984,7 +3007,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 105, weak: WEAK_GPU ? 1 : 0, pr: +renderer.getPixelRatio().toFixed(2), gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 106, weak: WEAK_GPU ? 1 : 0, pr: +renderer.getPixelRatio().toFixed(2), gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -3163,17 +3186,24 @@ function autoInput() {
   const i = player.idx, v = Math.max(0, player.speed), sNow = player.s;
   const turnK = car.turn * (drv.grip || 1) * 1.5;
   // Zone libre de la piste : on reste loin des murs et on contourne les adversaires
-  let lo = -5.8, hi = 5.8, follow = 999;
+  // V106 : le pilote automatique voit les rivaux plus tôt (et ceux à côté de lui), utilise toute la largeur de la route,
+  // garde plus d'écart et, s'il ne peut pas doubler, reste derrière au lieu de les percuter
+  const GAP = 4.4;
+  let lo = -(LWL[i] - AP_EDGE), hi = LWR[i] - AP_EDGE, follow = 999, avoidOn = false;
   for (const a of ais) {
-    const di = ((Math.floor(a.prog) - i) % N + N) % N, dist = di * SEG;
-    if (di < N / 2 && dist < 25 + v * 0.5) {
-      const left = a.laneNow - 3.8, right = a.laneNow + 3.8;
-      const canL = left >= lo + 0.3, canR = right <= hi - 0.3;
-      if (canL && canR) { if (Math.abs(sNow - left) < Math.abs(sNow - right)) hi = Math.min(hi, left); else lo = Math.max(lo, right); }
-      else if (canL) hi = Math.min(hi, left);
-      else if (canR) lo = Math.max(lo, right);
-      else follow = Math.min(follow, a.speed - 1);
-    }
+    let di = ((Math.floor(a.prog) - i) % N + N) % N; if (di > N / 2) di -= N;     // négatif = derrière nous
+    const dist = di * SEG;
+    if (dist < -6 || dist > 30 + v * 1.1) continue;
+    if (dist > 10 && v - a.speed < 0.5) continue;                                    // il va aussi vite que nous : pas de danger
+    avoidOn = true;
+    const left = a.laneNow - GAP, right = a.laneNow + GAP;
+    const canL = left >= lo + 0.3, canR = right <= hi - 0.3;
+    const sideL = sNow < a.laneNow;                                                  // on garde le côté où l'on est déjà
+    if (canL && canR) { if (sideL) hi = Math.min(hi, left); else lo = Math.max(lo, right); }
+    else if (canL) hi = Math.min(hi, left);
+    else if (canR) lo = Math.max(lo, right);
+    else follow = Math.min(follow, dist < 6 ? a.speed - 3 : a.speed - 0.5);
+    if (dist > 0 && dist < 14 && Math.abs(sNow - a.laneNow) < GAP - 0.6) follow = Math.min(follow, a.speed - 1);   // trop près et pas encore décalé : on lève le pied
   }
   if (lo > hi) { follow = Math.min(follow, 30); lo = hi = (lo + hi) / 2; }
   // V32 : trajectoire calme. On vise un point LOIN devant (plus loin quand on va vite),
@@ -3187,8 +3217,8 @@ function autoInput() {
   let lane = Math.max(lo, -(LWL[j] - AP_EDGE), Math.min(hi, LWR[j] - AP_EDGE, base));
   lane = Math.max(-(LWL[j] - AP_EDGE), Math.min(LWR[j] - AP_EDGE, lane));          // V24 : jamais contre un mur
   if (LWR[j] + LWL[j] < 2 * AP_EDGE + 0.4) lane = (LWR[j] - LWL[j]) / 2;
-  const avoiding = lo > -5.8 || hi < 5.8;
-  apLane += (lane - apLane) * (avoiding ? 0.06 : 0.025);                          // glisse doucement vers la nouvelle position
+  const avoiding = avoidOn;
+  apLane += (lane - apLane) * (avoiding ? 0.14 : 0.025);                          // glisse doucement vers la nouvelle position
   apLane = Math.max(-(LWL[j] - AP_EDGE), Math.min(LWR[j] - AP_EDGE, apLane));
   const tp = pt(j, apLane, 0);
   const dx = tp.x - player.x, dz = tp.z - player.z, dist = Math.max(4, Math.hypot(dx, dz));
@@ -7260,6 +7290,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v105 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v106 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
