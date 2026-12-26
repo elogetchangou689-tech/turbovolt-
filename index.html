@@ -2984,7 +2984,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 103, weak: WEAK_GPU ? 1 : 0, pr: +renderer.getPixelRatio().toFixed(2), gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 104, weak: WEAK_GPU ? 1 : 0, pr: +renderer.getPixelRatio().toFixed(2), gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -4124,6 +4124,54 @@ function obApplyWalls() {
     WLL[i] = Math.max(WLL[i], (l < 90 ? l - 0.3 : 30));
   }
   laneWalls();
+  buildEdgeBarriers();
+}
+/* V104 · PLUS DE MURS INVISIBLES
+   Sur les vraies pistes, là où la limite de la route ne s'appuie sur aucun mur du décor,
+   le jeu pose maintenant une vraie barrière visible (rouge et blanche) à l'endroit exact de la limite.
+   Tu vois donc toujours le mur que tu touches. */
+let edgeBars = null;
+function buildEdgeBarriers() {
+  if (edgeBars) { if (edgeBars.parent) edgeBars.parent.remove(edgeBars); edgeBars.traverse(o => { if (o.geometry) o.geometry.dispose(); }); edgeBars = null; }
+  if (!obCells || !realShown || N < 4) return;
+  const grp = new THREE.Group(), red = new THREE.Color(0xd8262e), white = new THREE.Color(0xf2f2f2);
+  for (let sd = 0; sd < 2; sd++) {
+    const sg = sd ? -1 : 1, W = sd ? WLL : WLR, inv = new Uint8Array(N);
+    for (let i = 0; i < N; i++) {
+      let seen = false;
+      for (let s = Math.max(0.5, W[i] - 0.4); s <= W[i] + 1.2 && !seen; s += 0.25) {
+        const x = P[i].x + R[i].x * s * sg, z = P[i].z + R[i].z * s * sg;
+        if (obHas(Math.floor(x / OB_CELL), Math.floor(z / OB_CELL), P[i].y)) seen = true;
+      }
+      inv[i] = seen ? 0 : 1;
+    }
+    const on = new Uint8Array(N);                                   // on élargit un peu pour ne pas laisser de trous
+    for (let i = 0; i < N; i++) if (inv[i]) for (let k = -2; k <= 2; k++) on[(i + k + N) % N] = 1;
+    const pos = [], col = [], idx = [];
+    let vi = 0;
+    const vert = i => {
+      const w = W[i] + 0.1, x = P[i].x + R[i].x * w * sg, z = P[i].z + R[i].z * w * sg;
+      let y = P[i].y;
+      if (gdCells) { const g = gdCell(Math.floor(x / OB_CELL), Math.floor(z / OB_CELL), P[i].y); if (g !== null) y = g; }
+      const c = Math.floor(i / 4) % 2 ? red : white;
+      pos.push(x, y - 1.5, z, x, y + 1.15, z); col.push(c.r, c.g, c.b, c.r, c.g, c.b);
+      return (vi += 2) - 2;
+    };
+    for (let i = 0; i < N; i++) {
+      const j = (i + 1) % N;
+      if (!on[i] || !on[j] || (j === 0 && LV().real && REAL_TRACKS[LV().real.id] && REAL_TRACKS[LV().real.id].sprint)) continue;
+      const a = vert(i), b = vert(j);
+      idx.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+    if (!idx.length) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({vertexColors: true, side: THREE.DoubleSide, roughness: 0.7, metalness: 0}));
+    m.receiveShadow = true; grp.add(m);
+  }
+  edgeBars = grp; realGroup.add(grp);
 }
 // V23 : quand la piste est bordée de murs des DEUX côtés (ex. passage des stands du Château Sakura),
 // la ligne suivie par tout le monde est remise au milieu des deux murs. Avant, elle passait trop près
@@ -7199,6 +7247,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v103 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v104 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
