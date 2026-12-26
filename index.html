@@ -2697,7 +2697,7 @@ function buildCar(ci, color, drv, withDash, modelRoot) {
   // V17 : ombre de contact
   const blob = new THREE.Group(), bp = new THREE.Mesh(new THREE.PlaneGeometry(cbox.hw * 2.5, cbox.hl * 2.3),
     new THREE.MeshBasicMaterial({alphaMap: BLOB_TEX, color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2}));
-  bp.rotation.x = -Math.PI / 2; bp.renderOrder = 1; blob.add(bp); blob.position.y = 0.035; g.add(blob);
+  bp.rotation.x = -Math.PI / 2; bp.renderOrder = 1; blob.add(bp); blob.position.y = 0.035; blob.visible = false; g.add(blob);   // V108 : grosse ombre ronde retirée (elle faisait flotter la voiture)
   g.scale.set(CAR_WIDE * CAR_SCALE, CAR_SCALE, CAR_SCALE); cbox.hw *= CAR_WIDE * CAR_SCALE; cbox.hl *= CAR_SCALE;   // V23 : plus large ; V49 : plus grande
   scene.add(g);
   if (withDash && cockpitTpl) setTimeout(() => attachCockpit(player.model), 0);   // V26 : vrai intérieur 3D
@@ -3017,7 +3017,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 107, weak: WEAK_GPU ? 1 : 0, pr: +renderer.getPixelRatio().toFixed(2), gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 108, weak: WEAK_GPU ? 1 : 0, pr: +renderer.getPixelRatio().toFixed(2), gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -4470,7 +4470,8 @@ function roadY(o, i, s, x, z) {
   if (gdCells) {
     let g = groundAt(x, z, base + (o.gOff || 0));
     // V78 : un « trou » soudain (raccord du décor, plaque d'égout, case vide) n'est plus suivi : la route ne s'enfonce pas d'un coup
-    if (g !== null && g < base + (o.gOff || 0) - 0.06) g = base + (o.gOff || 0) - 0.02;
+    // V108 : on suit maintenant les descentes de la vraie route (avant, la voiture « flottait » au-dessus dans les pentes) ; seul un vrai trou soudain (> 45 cm) est ignoré
+    if (g !== null && g < base + (o.gOff || 0) - 0.45) g = base + (o.gOff || 0) - 0.02;
     if (g !== null) { o.gOff += ((g - base) - (o.gOff || 0)) * 0.5; return base + o.gOff; }
     o.gOff = (o.gOff || 0) * 0.98;
     return base + o.gOff;
@@ -4480,7 +4481,7 @@ function roadY(o, i, s, x, z) {
 // hauteur du sol vue par une roue (avec les vibreurs)
 function wheelGround(o, i, x, z) {
   const s = lateral(i, x, z), base = surfY(i, s);
-  if (gdCells) { const ref = base + (o.gOff || 0); let g = groundAt(x, z, ref); if (g === null || g < ref - 0.06) g = ref; return Math.min(g, ref + 0.12); }   // V78 : pas de creux brusques sous une roue
+  if (gdCells) { const ref = base + (o.gOff || 0); let g = groundAt(x, z, ref); if (g === null || g < ref - 0.45) g = ref; return Math.max(ref - 0.25, Math.min(g, ref + 0.12)); }   // V78 : pas de creux brusques sous une roue
   return base + roadBump(x, z) + kerbBump(x, z, s);
 }
 
@@ -7300,6 +7301,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v107 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v108 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
