@@ -1033,7 +1033,10 @@ renderer.shadowMap.type = WEAK_GPU ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap
 try {
   const sv = JSON.parse(localStorage.getItem('turbovolt_save_v2') || '{}');
   if (!sv.settings || sv.settings.hdr !== false) {
-    renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+    renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9;
+    // V110 : couleurs un peu adoucies (plus réalistes) après le rendu « cinéma » — presque gratuit pour la carte graphique
+    THREE.ShaderChunk.tonemapping_fragment = THREE.ShaderChunk.tonemapping_fragment.replace('#endif',
+      '\tfloat tvL = dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );\n\tgl_FragColor.rgb = max( vec3( 0.0 ), mix( vec3( tvL ), gl_FragColor.rgb, 0.88 ) );\n#endif');
     renderer.physicallyCorrectLights = false;
   }
 } catch (e) {}
@@ -1385,7 +1388,8 @@ function canvasTex(w, h, draw) {
 
 function buildLevel() {
   const L = LV(); TH = THEMES[L.theme];
-  if (L.real && L.real.night) TH = Object.assign({}, TH, NIGHT_TH(TH));
+  if (L.real) TH = Object.assign({}, TH, HORIZON_TH);                     // V110 : toutes les vraies pistes dans le style « Forza Horizon »
+  // (les courses « de nuit » sur vraie piste se courent maintenant de jour, dans le même style réaliste)
   if (L.real && L.real.rain) TH = Object.assign({}, TH, RAIN_TH(TH));
   HALF = L.half || 8; WALL = HALF + CURB; TW = Math.round(2 * HALF);
   clearLevel(); detachReal();
@@ -1726,6 +1730,10 @@ function stars(cnt) {
 }
 
 /* ---------- Variantes : nuit et pluie ---------- */
+// V110 · STYLE RÉALISTE (comme les photos envoyées : Forza / Assetto Corsa) : lumière du jour naturelle, ciel bleu doux,
+// légère brume au loin, couleurs justes et un peu moins saturées que le style « dessin animé » des pistes
+const HORIZON_TH = {sky: 0xdce6ef, fog: [0xcdd8e2, 200, 1300], hemi: [0xdfe9f4, 0x6e6a5a, 0.6], sun: [0xfff3e2, 1.1], sunDir: [120, 95, 60],
+  env: [0x4f86cc, 0xeef3f8, 0x7a7a6a], lights: 0, night: false, neon: false};
 function NIGHT_TH(t) {
   return {sky: 0x070b1e, fog: [0x070b1e, 80, Math.min(900, t.fog[2])], hemi: [0x5a6ab0, 0x0a0a12, 0.42], sun: [0x9fb4ff, 0.3],
     env: [0x0b1030, 0x2a3060, 0x111111], lights: 2.4, night: true};
@@ -1852,7 +1860,7 @@ function decodeReal(id, buf, done) {
       if (o.isMesh) {
         o.castShadow = false; o.receiveShadow = true;
         (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m && /sky/i.test(m.name || '')) { m.fog = false; m.depthWrite = false; } });
-        if (/sky/i.test((o.material && o.material.name) || '')) { o.renderOrder = -1; root.userData.sky = true; }
+        if (/sky/i.test((o.material && o.material.name) || '')) { o.visible = false; }   // V110 : ciel « dessin animé » de la piste caché : notre ciel réaliste le remplace
       }
     });
     upgradeMaterials(gltf.scene, false);
@@ -3017,7 +3025,7 @@ const TEL = {rows: [], acc: 0, last: null, hits: 0, meta: null};
 function telStart() {
   TEL.rows = []; TEL.acc = 0; TEL.hits = 0;
   const car = CARS[save.car] || {};
-  TEL.meta = {version: 109, weak: WEAK_GPU ? 1 : 0, pr: +renderer.getPixelRatio().toFixed(2), gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
+  TEL.meta = {version: 110, weak: WEAK_GPU ? 1 : 0, pr: +renderer.getPixelRatio().toFixed(2), gpu: gpuName, voiture: car.name || save.car, vmax_kmh: Math.round((car.max || 0) * 3.6), conduite: save.settings.drive,
     reglages: JSON.stringify(tuneOf(save.car)).replace(/[,;]/g, ' '), piste: (LV() && (LV().name || LV().trackName)) || '', ligue: LV() ? LV().league : '', course: LV() ? LV().r : '', date: new Date().toISOString()};
 }
 function telSample(dt, inp) {
@@ -7302,6 +7310,6 @@ loop();
 setTimeout(bootTick, 150);
 })();
 </script>
-<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v109 · <span id="fpsTag">-- img/s</span></div>
+<div id="verTag" style="position:fixed;right:8px;bottom:6px;font:700 13px Arial;color:#fff;text-shadow:0 1px 3px #000;z-index:50;pointer-events:none">TurboVolt v110 · <span id="fpsTag">-- img/s</span></div>
 </body>
 </html>
